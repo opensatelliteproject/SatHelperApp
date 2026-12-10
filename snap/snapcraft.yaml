@@ -1,0 +1,60 @@
+name: sathelperapp
+base: core24
+adopt-info: sathelperapp
+summary: GOES LRIT/HRIT Demodulator, Decoder, and XRIT Toolkit
+description: |
+  The OpenSatelliteProject Satellite Helper Application (SatHelperApp).
+  Demodulates, decodes, and demuxes GOES LRIT/HRIT satellite transmissions
+  and processes XRIT weather imagery.
+
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  sathelperapp:
+    plugs: [network-bind, network, home, raw-usb]
+    command: bin/SatHelperApp
+  SatHelperApp:
+    plugs: [network-bind, network, home, raw-usb]
+    command: bin/SatHelperApp
+  DemuxReplay:
+    plugs: [home]
+    command: bin/DemuxReplay
+  xritparse:
+    plugs: [home]
+    command: bin/xritparse
+  xritcat:
+    plugs: [home]
+    command: bin/xritcat
+  xritimg:
+    plugs: [home]
+    command: bin/xritimg
+  xritpdcs:
+    plugs: [home]
+    command: bin/xritpdcs
+  SatHelperDump:
+    plugs: [home]
+    command: bin/SatHelperDump
+  SatHelperClient:
+    plugs: [network, home]
+    command: bin/SatHelperClient
+
+parts:
+  sathelperapp:
+    plugin: nil
+    source: .
+    build-snaps:
+      - go/latest/stable
+    build-packages:
+      - make
+      - git
+    build-environment:
+      - CGO_ENABLED: "0"
+    override-build: |
+      craftctl set version="$(cat version | tr -d '[:space:]')"
+      make build
+      make install DESTDIR="$CRAFT_PART_INSTALL/bin"

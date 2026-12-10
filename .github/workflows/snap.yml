@@ -1,0 +1,30 @@
+name: Snap
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-snap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Snap
+        id: snapcraft
+        uses: snapcore/action-build@v1
+      - name: Upload Snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sathelperapp-snap
+          path: ${{ steps.snapcraft.outputs.snap }}
+      - name: Publish to Snap Store
+        if: startsWith(github.ref, 'refs/tags/v') && env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          store_login: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          release: edge
