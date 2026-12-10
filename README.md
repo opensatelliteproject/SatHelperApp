@@ -1,129 +1,81 @@
-[![SatHelperApp](https://snapcraft.io/sathelperapp/badge.svg)](https://snapcraft.io/sathelperapp) [![Build Status](https://api.travis-ci.org/opensatelliteproject/SatHelperApp.svg?branch=master)](https://travis-ci.org/opensatelliteproject/SatHelperApp) [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://tldrlegal.com/license/mit-license)
+[![SatHelperApp](https://snapcraft.io/sathelperapp/badge.svg)](https://snapcraft.io/sathelperapp) [![CI](https://github.com/opensatelliteproject/SatHelperApp/actions/workflows/ci.yml/badge.svg)](https://github.com/opensatelliteproject/SatHelperApp/actions/workflows/ci.yml) [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+# SatHelperApp
 
-SatHelperApp
-============
+The OpenSatelliteProject Satellite Helper Application — a GOES LRIT/HRIT demodulator, CCSDS/XRIT decoder, image processor, and CLI toolkit written in Go (powered by [SegDSP](https://github.com/racerxdl/segdsp)).
 
-The OpenSatelliteProject Satellite Helper Application! This is currently a LRIT/HRIT Demodulator / Decoder program based on [libSatHelper](https://github.com/opensatelliteproject/libsathelper/) and [xritdemod](https://github.com/opensatelliteproject/xritdemod).
+By default, SatHelperApp and all companion tools compile as pure Go (`CGO_ENABLED=0`) with no external C libraries required (supporting `cfile` and `spyserver` frontends, CCSDS Rice decompression, and XRIT image processing). Native SDR hardware drivers (`airspy`, `rtlsdr`, `limesdr`) are enabled via optional Go build tags.
 
-It is currently WIP and in Alpha State. Use with care.
+## Building
 
+### Pure Go (no C dependencies)
 
-Building
-========
-
-That's a standard go project. Make sure you have `libSatHelper` and `libairspy` installed and run:
+Requires Go 1.26+ (or Go 1.24+):
 
 ```bash
-go get github.com/OpenSatelliteProject/SatHelperApp/cmd/SatHelperApp
+make build
 ```
 
-It will be installed into your `${GOPATH}/bin`. If you have it it on your path, just run `SatHelperApp` 
+This builds all binaries in the repository root: `SatHelperApp`, `DemuxReplay`, `xritparse`, `xritcat`, `xritimg`, `xritpdcs`, `SatHelperDump`, and `SatHelperClient`.
 
-Have fun!
+### With Hardware SDR Frontends
 
-
-Ubuntu Instructions to get it running
-=====================================
-
-Base tools:
-```bash
-sudo apt install build-essential cmake swig liblimesuite-dev libaec-dev librtlsdr-dev
-```
-
-Quick Instructions to get GO 1.10 running:
+Install the C development libraries for the devices you need (`libairspy-dev`, `librtlsdr-dev`, `liblimesuite-dev`, `libusb-1.0-0-dev`), then build with the corresponding build tags:
 
 ```bash
-sudo add-apt-repository ppa:gophers/archive
-sudo apt-get update
-sudo apt-get install golang-1.10-go
-mkdir ~/go
-export GOPATH=~/go
-export GOROOT=/usr/lib/go-1.10
-export PATH=$PATH:$GOPATH/bin:$GOROOT/bin
+# Enable all hardware SDR frontends
+make build-sdr
+
+# Or select specific frontends
+go build -tags "airspy rtlsdr" ./cmd/SatHelperApp
 ```
 
-Install LibSatHelper:
-```bash
-git clone https://github.com/opensatelliteproject/libsathelper/
-cd libsathelper
-make libcorrect
-sudo make libcorrect-install
-make
-sudo make install
-```
-
-Install libAirspy:
-```bash
-git clone https://github.com/airspy/airspyone_host/
-cd airspyone_host
-mkdir build
-cd build
-cmake .. -DINSTALL_UDEV_RULES=ON
-make -j4
-sudo make install
-sudo ldconfig
-```
-
-Quick Instructions to get SatHelperApp running assuming you have Go 1.10, libSatHelper and libAirspy installed.
-```bash
-go get github.com/OpenSatelliteProject/SatHelperApp
-SatHelperApp
-```
-
-This should create a `SatHelperApp.cfg` file in the same folder you ran `SatHelperApp`. You can edit it and tune for your needs.
-
-Have fun!
-
-
-## Static libLimeSuite
-
-LimeSuite by default only compiles dynamic libraries (see https://github.com/myriadrf/LimeSuite/issues/241), so the default behaviour of SatHelperApp wrapper is to dynamic link. However is possible to statically link the libLimeSuite so no external .so / .dll is needed.
-
-To do that, build the `libLimeSuite` with `-DBUILD_SHARED_LIBS=OFF` to generate `libLimeSuite.a` file.
+### Nix
 
 ```bash
-# Compile Static
-cmake .. -DBUILD_SHARED_LIBS=OFF
-make -j8
-sudo make install
+# Pure-Go build (all binaries)
+nix build
+
+# Build with Airspy, RTL-SDR, and LimeSDR support
+nix build .#sathelperapp-sdr
+
+# Run directly
+nix run
+
+# Development shells
+nix develop        # Go, golangci-lint, protoc
+nix develop .#sdr  # Adds airspy, rtl-sdr, limesuite, swig
 ```
 
-Then change [LimeDevice.go](Frontend/LimeDevice/LimeDevice.go) ldflags line from:
+## Usage
 
-```
-#cgo LDFLAGS: -lLimeSuite
-```
+Run `SatHelperApp`:
 
-to
-
-```
-#cgo LDFLAGS: -l:libLimeSuite.a -l:libstdc++.a -static-libgcc -lm -lusb-1.0
+```bash
+./SatHelperApp
 ```
 
-And then compile SatHelperApp as normal.
+On first run, it creates `$HOME/SatHelperApp/SatHelperApp.cfg` with default settings (override with `-config /path/to/file.cfg` and `-logdir /path/to/logs`). Set `Display = false` under `[Decoder]` for headless/systemd operation.
 
+Run tests and benchmarks:
 
-Thanks
-======
+```bash
+make test
+make bench
+```
 
-I need to say thanks to all people that helped me with the project:
+## Thanks
+
+Thanks to everyone who helped with the project:
 
 - [@hdoverobinson](https://github.com/hdoverobinson)
 - [@usa_satcom](https://twitter.com/usa_satcom)
 - [@devnulling](https://twitter.com/devnulling/)
+- [@luigifreitas](https://github.com/luigifreitas)
+- [@Gonzih](https://github.com/Gonzih)
 
-- And many more other people that I can't get the twitter or I don't know how to mention it. Also if forgot about you, let me know to put your name here!
+Thanks also to the companies that provided hardware for testing OpenSatelliteProject:
 
-
-And also the people that contributed with:
-
--   [@hdoverobinson](https://github.com/hdoverobinson)
--   [@luigifreitas](https://github.com/luigifreitas)
--   [@Gonzih](https://github.com/Gonzih)
-
-Also thank to these companies for providing hardware for testing OpenSatelliteProject:
-
--   [LimeMicro](https://limemicro.com/)
--   [SDRPlay](https://www.sdrplay.com/)
--   [Airspy](https://airspy.com/)
+- [LimeMicro](https://limemicro.com/)
+- [SDRPlay](https://www.sdrplay.com/)
+- [Airspy](https://airspy.com/)
