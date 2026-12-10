@@ -1,115 +1,118 @@
 package Demuxer
 
 import (
-	"container/list"
 	"fmt"
-	"github.com/opensatelliteproject/SatHelperApp/Logger"
 	"net"
 	"sync"
-	"time"
+
+	SLog "github.com/opensatelliteproject/SatHelperApp/Logger"
 )
 
-// region Struct Definition
+const udpQueueSize = 64
+
 type UDPServer struct {
 	port    int
 	host    string
-	clients *list.List
-	syncMtx *sync.Mutex
+	syncMtx sync.Mutex
 	running bool
+	sendCh  chan []byte
+	stopCh  chan struct{}
 	conn    *net.UDPConn
 	target  *net.UDPAddr
 }
 
-// endregion
-// region Constructor
 func NewUDPServer(host string, port int) *UDPServer {
-	var udp = &UDPServer{
-		port:    port,
-		host:    host,
-		syncMtx: &sync.Mutex{},
+	udp := &UDPServer{
+		port: port,
+		host: host,
 	}
-
 	udp.Init()
-
 	return udp
 }
 
-// endregion
-// region BaseDemuxer Methods
 func (f *UDPServer) Init() {
-	f.clients = list.New()
+	f.sendCh = make(chan []byte, udpQueueSize)
+	f.stopCh = make(chan struct{})
 }
+
 func (f *UDPServer) Start() {
 	f.syncMtx.Lock()
+	if f.running {
+		f.syncMtx.Unlock()
+		return
+	}
 	f.running = true
+	f.stopCh = make(chan struct{})
 	go f.loop()
 	f.syncMtx.Unlock()
 }
+
 func (f *UDPServer) Stop() {
 	f.syncMtx.Lock()
+	if !f.running {
+		f.syncMtx.Unlock()
+		return
+	}
 	f.running = false
+	close(f.stopCh)
 	f.syncMtx.Unlock()
 }
+
 func (f *UDPServer) SendData(data []byte) {
-	go func() {
-		f.syncMtx.Lock()
-		if f.conn != nil {
-			_, err := f.conn.WriteToUDP(data, f.target)
-			if err != nil {
-				SLog.Error("Error sending payload to client: %s", err)
-			}
-		}
-		f.syncMtx.Unlock()
-	}()
+	if len(data) == 0 {
+		return
+	}
+	payload := make([]byte, len(data))
+	copy(payload, data)
+
+	select {
+	case f.sendCh <- payload:
+	default:
+		// Drop constellation frame if UDP sender is backed up.
+	}
 }
+
 func (f *UDPServer) GetName() string {
 	return "UDP Server"
 }
 
-func (f *UDPServer) isRunning() bool {
-	f.syncMtx.Lock()
-	defer f.syncMtx.Unlock()
-	return f.running
-}
-
-// endregion
-// region Loop Function
 func (f *UDPServer) loop() {
-	f.syncMtx.Lock()
 	SLog.Info("Starting UDP Server at port %d", f.port)
 	serverAddr, err := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", 9001))
-
 	if err != nil {
 		SLog.Error("Error opening UDP Server Socket: %s\n", err)
-		f.syncMtx.Unlock()
 		return
 	}
 
 	ln, err := net.ListenUDP("udp", serverAddr)
 	if err != nil {
 		SLog.Error("Error opening UDP Server Socket: %s\n", err)
-		f.syncMtx.Unlock()
 		return
 	}
 	defer ln.Close()
 
 	target, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", f.host, f.port))
-
 	if err != nil {
 		SLog.Error("Error opening UDP Server Socket: %s\n", err)
-		f.syncMtx.Unlock()
 		return
 	}
 
-	SLog.Info("UDP Server Started")
+	f.syncMtx.Lock()
 	f.conn = ln
 	f.target = target
+	stopCh := f.stopCh
 	f.syncMtx.Unlock()
 
-	for f.isRunning() {
-		time.Sleep(time.Millisecond * 100)
+	SLog.Info("UDP Server Started")
+
+	for {
+		select {
+		case <-stopCh:
+			return
+		case payload := <-f.sendCh:
+			if _, err := ln.WriteToUDP(payload, target); err != nil {
+				SLog.Error("Error sending payload to client: %s", err)
+			}
+		}
 	}
-
 }
-
-// endregion

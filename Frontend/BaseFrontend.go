@@ -44,43 +44,41 @@ func (p *GoCallback) Debug(str string) {
 }
 
 func (p *GoCallback) CbFloatIQ(data uintptr, length int) {
-	const arrayLen = 1 << 20
-	arr := (*[arrayLen]complex64)(unsafe.Pointer(data))[:length:length]
-	if p.callback != nil {
-		p.callback(SampleCallbackData{
-			ComplexArray: arr,
-			NumSamples:   length,
-			SampleType:   SampleTypeFloatIQ,
-		})
+	if length <= 0 || p.callback == nil {
+		return
 	}
+	arr := unsafe.Slice((*complex64)(unsafe.Pointer(data)), length)
+	p.callback(SampleCallbackData{
+		ComplexArray: arr,
+		NumSamples:   length,
+		SampleType:   SampleTypeFloatIQ,
+	})
 }
 
 func (p *GoCallback) CbS16IQ(data uintptr, length int) {
-	// Length times two, because each sample contains an I and a Q in S16
-	const arrayLen = 1 << 20
-	var pairLength = length * 2
-	arr := (*[arrayLen]int16)(unsafe.Pointer(data))[:pairLength:pairLength]
-	if p.callback != nil {
-		p.callback(SampleCallbackData{
-			Int16Array: arr,
-			NumSamples: length,
-			SampleType: SampleTypeS16IQ,
-		})
+	if length <= 0 || p.callback == nil {
+		return
 	}
+	// Length times two, because each sample contains an I and a Q in S16
+	arr := unsafe.Slice((*int16)(unsafe.Pointer(data)), length*2)
+	p.callback(SampleCallbackData{
+		Int16Array: arr,
+		NumSamples: length,
+		SampleType: SampleTypeS16IQ,
+	})
 }
 
 func (p *GoCallback) CbS8IQ(data uintptr, length int) {
-	// Length times two, because each sample contains an I and a Q in S8
-	const arrayLen = 1 << 20
-	var pairLength = length * 2
-	arr := (*[arrayLen]int8)(unsafe.Pointer(data))[:pairLength:pairLength]
-	if p.callback != nil {
-		p.callback(SampleCallbackData{
-			Int8Array:  arr,
-			NumSamples: length,
-			SampleType: SampleTypeS8IQ,
-		})
+	if length <= 0 || p.callback == nil {
+		return
 	}
+	// Length times two, because each sample contains an I and a Q in S8
+	arr := unsafe.Slice((*int8)(unsafe.Pointer(data)), length*2)
+	p.callback(SampleCallbackData{
+		Int8Array:  arr,
+		NumSamples: length,
+		SampleType: SampleTypeS8IQ,
+	})
 }
 
 type BaseFrontend interface {

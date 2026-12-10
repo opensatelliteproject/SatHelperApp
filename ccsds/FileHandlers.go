@@ -8,7 +8,6 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp/XRIT/PacketData"
 	"github.com/opensatelliteproject/SatHelperApp/metrics"
 	"io"
-	"io/ioutil"
 	"os"
 	"path"
 	"strings"
@@ -98,7 +97,7 @@ func handleZipFile(filename, outBase string) {
 }
 
 func stripFileHeader(filename string, offset int64) {
-	data, err := ioutil.ReadFile(filename)
+	data, err := os.ReadFile(filename)
 
 	if err != nil {
 		SLog.Error("Error reading file %s: %s", filename, err)
@@ -112,7 +111,7 @@ func stripFileHeader(filename string, offset int64) {
 
 	data = data[offset:]
 
-	err = ioutil.WriteFile(filename, data, os.ModePerm)
+	err = os.WriteFile(filename, data, 0644)
 
 	if err != nil {
 		SLog.Error("Error writing file %s: %s", filename, err)

@@ -3,7 +3,6 @@ package Projector
 import (
 	"image"
 	"image/color"
-	"math"
 	"runtime"
 	"sync"
 )
@@ -69,47 +68,28 @@ func (p *Projector) ReprojectLinearMultiThread(src image.Image) *image.RGBA {
 	width := src.Bounds().Dx()
 	height := src.Bounds().Dy()
 
-	n := runtime.NumCPU() / 3 // Let's not use ALL available stuff since that can break other stuff
-	n = int(math.Round(float64(n)))
-	if n < 1 {
-		n = 1
+	workers := runtime.NumCPU() / 2
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > height {
+		workers = height
 	}
 
-	n2 := int(math.Sqrt(float64(n)))
+	var wg sync.WaitGroup
+	rowsPerWorker := height / workers
 
-	nX := n2
-	nY := n - n2
-
-	if nY == 0 {
-		nY = 1 // Single Thread
-	}
-
-	wg := sync.WaitGroup{}
-
-	deltaY := height / nY
-	deltaX := width / nX
-
-	for i := 0; i < nX; i++ {
-		sx := i * deltaX
-		ex := (i + 1) * deltaX
-		if ex > width || (i+1 == nX && ex != width) {
-			ex = width
+	for i := 0; i < workers; i++ {
+		sy := i * rowsPerWorker
+		ey := (i + 1) * rowsPerWorker
+		if i == workers-1 {
+			ey = height
 		}
-
-		for j := 0; j < nY; j++ {
-			sy := j * deltaY
-			ey := (j + 1) * deltaY
-
-			if ey > height || (j+1 == nY && ey != height) {
-				ey = height
-			}
-
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				p.reprojectChunk(dst, sampler, sx, sy, ex, ey)
-			}()
-		}
+		wg.Add(1)
+		go func(startY, endY int) {
+			defer wg.Done()
+			p.reprojectChunk(dst, sampler, 0, startY, width, endY)
+		}(sy, ey)
 	}
 	wg.Wait()
 
@@ -122,42 +102,28 @@ func (p *Projector) ReprojectLinearMultiThreadGray(src image.Image) *image.Gray 
 	width := src.Bounds().Dx()
 	height := src.Bounds().Dy()
 
-	n := runtime.NumCPU()
-	n2 := int(math.Sqrt(float64(n)))
-
-	nX := n2
-	nY := n - n2
-
-	if nY == 0 {
-		nY = 1 // Single Thread
+	workers := runtime.NumCPU()
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > height {
+		workers = height
 	}
 
-	wg := sync.WaitGroup{}
+	var wg sync.WaitGroup
+	rowsPerWorker := height / workers
 
-	deltaY := height / nY
-	deltaX := width / nX
-
-	for i := 0; i < nX; i++ {
-		sx := i * deltaX
-		ex := (i + 1) * deltaX
-		if ex > width || (i+1 == nX && ex != width) {
-			ex = width
+	for i := 0; i < workers; i++ {
+		sy := i * rowsPerWorker
+		ey := (i + 1) * rowsPerWorker
+		if i == workers-1 {
+			ey = height
 		}
-
-		for j := 0; j < nY; j++ {
-			sy := j * deltaY
-			ey := (j + 1) * deltaY
-
-			if ey > height || (j+1 == nY && ey != height) {
-				ey = height
-			}
-
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				p.reprojectChunkGray(dst, sampler, sx, sy, ex, ey)
-			}()
-		}
+		wg.Add(1)
+		go func(startY, endY int) {
+			defer wg.Done()
+			p.reprojectChunkGray(dst, sampler, 0, startY, width, endY)
+		}(sy, ey)
 	}
 	wg.Wait()
 
@@ -167,29 +133,42 @@ func (p *Projector) ReprojectLinearMultiThreadGray(src image.Image) *image.Gray 
 func (p *Projector) reprojectChunk(dst *image.RGBA, sampler *Sampler2D, sx, sy, ex, ey int) {
 	dPtr := dst.Pix
 	stride := dst.Stride
-	width := dst.Bounds().Dx()
-	height := dst.Bounds().Dy()
+	width := float64(dst.Bounds().Dx())
+	height := float64(dst.Bounds().Dy())
+
+	gc := p.gc
+	maxLat := gc.MaxLatitude()
+	minLat := gc.MinLatitude()
+	maxLon := gc.MaxLongitude()
+	minLon := gc.MinLongitude()
+	trimLat := gc.TrimLatitude()
+	trimLon := gc.TrimLongitude()
+	latStart := maxLat - trimLat
+	latStep := (gc.LatitudeCoverage() - trimLat*2) / height
+	lonStart := minLon + trimLon
+	lonStep := (gc.LongitudeCoverage() - trimLon*2) / width
 
 	for y := sy; y < ey; y++ {
+		lat := latStart - float64(y)*latStep
+		rowOff := y * stride
+		latOut := lat > maxLat || lat < minLat
+
 		for x := sx; x < ex; x++ {
-			lat := (p.gc.MaxLatitude() - p.gc.TrimLatitude()) - ((float64(y) * (p.gc.LatitudeCoverage() - p.gc.TrimLatitude()*2)) / float64(height))
-			lon := ((float64(x) * (p.gc.LongitudeCoverage() - p.gc.TrimLongitude()*2)) / float64(width)) + (p.gc.MinLongitude() + p.gc.TrimLongitude())
+			lon := lonStart + float64(x)*lonStep
+			off := rowOff + x*4
 
-			if lat > p.gc.MaxLatitude() || lat < p.gc.MinLatitude() || lon > p.gc.MaxLongitude() || lon < p.gc.MinLongitude() {
-				dPtr[y*stride+x] = 0
-				dPtr[y*stride+x+1] = 0
-				dPtr[y*stride+x+2] = 0
-				dPtr[y*stride+x+3] = 255
+			if latOut || lon > maxLon || lon < minLon {
+				dPtr[off] = 0
+				dPtr[off+1] = 0
+				dPtr[off+2] = 0
+				dPtr[off+3] = 255
 			} else {
-				tx, ty := p.gc.LatLon2XYf(lat, lon)
-				c := sampler.GetPixel(tx, ty)
-
-				r, g, b, a := c.RGBA()
-
-				dPtr[y*stride+x*4+0] = uint8(r)
-				dPtr[y*stride+x*4+1] = uint8(g)
-				dPtr[y*stride+x*4+2] = uint8(b)
-				dPtr[y*stride+x*4+3] = uint8(a)
+				tx, ty := gc.LatLon2XYf(lat, lon)
+				c := sampler.GetPixelRGBA(tx, ty)
+				dPtr[off] = c.R
+				dPtr[off+1] = c.G
+				dPtr[off+2] = c.B
+				dPtr[off+3] = c.A
 			}
 		}
 	}
@@ -198,21 +177,33 @@ func (p *Projector) reprojectChunk(dst *image.RGBA, sampler *Sampler2D, sx, sy, 
 func (p *Projector) reprojectChunkGray(dst *image.Gray, sampler *Sampler2D, sx, sy, ex, ey int) {
 	dPtr := dst.Pix
 	stride := dst.Stride
-	width := dst.Bounds().Dx()
-	height := dst.Bounds().Dy()
+	width := float64(dst.Bounds().Dx())
+	height := float64(dst.Bounds().Dy())
+
+	gc := p.gc
+	maxLat := gc.MaxLatitude()
+	minLat := gc.MinLatitude()
+	maxLon := gc.MaxLongitude()
+	minLon := gc.MinLongitude()
+	trimLat := gc.TrimLatitude()
+	trimLon := gc.TrimLongitude()
+	latStart := maxLat - trimLat
+	latStep := (gc.LatitudeCoverage() - trimLat*2) / height
+	lonStart := minLon + trimLon
+	lonStep := (gc.LongitudeCoverage() - trimLon*2) / width
 
 	for y := sy; y < ey; y++ {
+		lat := latStart - float64(y)*latStep
+		rowOff := y * stride
+		latOut := lat > maxLat || lat < minLat
+
 		for x := sx; x < ex; x++ {
-			lat := (p.gc.MaxLatitude() - p.gc.TrimLatitude()) - ((float64(y) * (p.gc.LatitudeCoverage() - p.gc.TrimLatitude()*2)) / float64(height))
-			lon := ((float64(x) * (p.gc.LongitudeCoverage() - p.gc.TrimLongitude()*2)) / float64(width)) + (p.gc.MinLongitude() + p.gc.TrimLongitude())
-
-			if lat > p.gc.MaxLatitude() || lat < p.gc.MinLatitude() || lon > p.gc.MaxLongitude() || lon < p.gc.MinLongitude() {
-				dPtr[y*stride+x] = 0
+			lon := lonStart + float64(x)*lonStep
+			if latOut || lon > maxLon || lon < minLon {
+				dPtr[rowOff+x] = 0
 			} else {
-				tx, ty := p.gc.LatLon2XYf(lat, lon)
-				c := sampler.GetPixelGray(tx, ty)
-
-				dPtr[y*stride+x] = uint8(c.Y)
+				tx, ty := gc.LatLon2XYf(lat, lon)
+				dPtr[rowOff+x] = sampler.GetPixelGray(tx, ty).Y
 			}
 		}
 	}

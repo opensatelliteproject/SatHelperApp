@@ -1,44 +1,29 @@
 package DSP
 
-import "log"
-import "github.com/racerxdl/go.fifo"
+import (
+	"log"
 
-func AddToFifoC64(fifo *fifo.Queue, arr []complex64, length int) {
-	fifo.UnsafeLock()
-	defer fifo.UnsafeUnlock()
-	for i := 0; i < length; i++ {
-		if fifo.UnsafeLen() >= FifoSize {
-			log.Printf("FIFO Overflowing!!")
-			break
-		}
-		fifo.UnsafeAdd(arr[i])
+	"github.com/opensatelliteproject/SatHelperApp/DSP/ringbuf"
+)
+
+func AddToFifoC64(rb *ringbuf.RingBuffer[complex64], arr []complex64, length int) {
+	if length > len(arr) {
+		length = len(arr)
+	}
+	if rb.Write(arr[:length]) < length {
+		log.Printf("FIFO Overflowing!!")
 	}
 }
 
-func AddToFifoS16toC64(fifo *fifo.Queue, arr []int16, length int) {
-	fifo.UnsafeLock()
-	defer fifo.UnsafeUnlock()
-	for i := 0; i < length; i++ {
-		if fifo.UnsafeLen() >= FifoSize {
-			log.Printf("FIFO Overflowing!!")
-			break
-		}
-
-		var c = complex(float32(arr[i*2])/32768.0, float32(arr[i*2+1])/32768.0)
-		fifo.UnsafeAdd(c)
+func AddToFifoS16toC64(rb *ringbuf.RingBuffer[complex64], arr []int16, length int) {
+	if ringbuf.WriteS16IQ(rb, arr, length) < length {
+		log.Printf("FIFO Overflowing!!")
 	}
 }
 
-func AddToFifoS8toC64(fifo *fifo.Queue, arr []int8, length int) {
-	fifo.UnsafeLock()
-	defer fifo.UnsafeUnlock()
-	for i := 0; i < length; i++ {
-		if fifo.UnsafeLen() >= FifoSize {
-			log.Printf("FIFO Overflowing!!")
-			break
-		}
-		var c = complex(float32(arr[i*2])/128, float32(arr[i*2+1])/128)
-		fifo.UnsafeAdd(c)
+func AddToFifoS8toC64(rb *ringbuf.RingBuffer[complex64], arr []int8, length int) {
+	if ringbuf.WriteS8IQ(rb, arr, length) < length {
+		log.Printf("FIFO Overflowing!!")
 	}
 }
 
@@ -52,16 +37,18 @@ func swapAndTrimSlices(a *[]complex64, b *[]complex64, length int) {
 }
 
 func checkAndResizeBuffers(length int) {
-	if len(buffer0) < length {
+	if cap(buffer0) < length {
 		buffer0 = make([]complex64, length)
+	} else {
+		buffer0 = buffer0[:length]
 	}
-	if len(buffer1) < length {
+	if cap(buffer1) < length {
 		buffer1 = make([]complex64, length)
+	} else {
+		buffer1 = buffer1[:length]
 	}
 }
 
 func shiftWithConstantSize(arr *[]byte, pos int, length int) {
-	for i := 0; i < length-pos; i++ {
-		(*arr)[i] = (*arr)[pos+i]
-	}
+	copy((*arr)[:length-pos], (*arr)[pos:length])
 }

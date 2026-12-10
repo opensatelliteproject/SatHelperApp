@@ -10,8 +10,10 @@ import (
 
 // region Struct Definition
 type SpyserverFrontend struct {
-	ss *spyserver.Spyserver
-	cb SamplesCallback
+	ss       *spyserver.Spyserver
+	cb       SamplesCallback
+	s16Buf   []int16
+	s8Buf    []int8
 }
 
 // endregion
@@ -36,20 +38,32 @@ func (f *SpyserverFrontend) OnData(dType int, data interface{}) {
 		cbData.NumSamples = len(cbData.ComplexArray)
 	} else if dType == spytypes.SamplesComplex32 {
 		samples := data.([]spytypes.ComplexInt16)
+		needed := len(samples) * 2
+		if cap(f.s16Buf) < needed {
+			f.s16Buf = make([]int16, needed)
+		} else {
+			f.s16Buf = f.s16Buf[:needed]
+		}
 		cbData.SampleType = SampleTypeS16IQ
-		cbData.Int16Array = make([]int16, len(samples)*2)
+		cbData.Int16Array = f.s16Buf
 		cbData.NumSamples = len(samples)
 		for i := 0; i < len(samples); i++ {
-			cbData.Int16Array[i*2] = samples[i].Real
-			cbData.Int16Array[i*2+1] = samples[i].Imag
+			f.s16Buf[i*2] = samples[i].Real
+			f.s16Buf[i*2+1] = samples[i].Imag
 		}
 	} else if dType == spytypes.SamplesComplexUInt8 {
 		cbData.SampleType = SampleTypeS8IQ
 		samples := data.([]spytypes.ComplexUInt8)
-		cbData.Int8Array = make([]int8, len(samples)*2)
+		needed := len(samples) * 2
+		if cap(f.s8Buf) < needed {
+			f.s8Buf = make([]int8, needed)
+		} else {
+			f.s8Buf = f.s8Buf[:needed]
+		}
+		cbData.Int8Array = f.s8Buf
 		for i := 0; i < len(samples); i++ {
-			cbData.Int8Array[i*2] = int8(samples[i].Real)
-			cbData.Int8Array[i*2+1] = int8(samples[i].Imag)
+			f.s8Buf[i*2] = int8(samples[i].Real)
+			f.s8Buf[i*2+1] = int8(samples[i].Imag)
 		}
 		cbData.NumSamples = len(samples)
 	} else if dType == spytypes.DeviceSync {

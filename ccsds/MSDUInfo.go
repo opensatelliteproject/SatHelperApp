@@ -1,8 +1,11 @@
 package ccsds
 
 import (
-	"github.com/opensatelliteproject/SatHelperApp/XRIT"
+	"bufio"
+	"os"
 	"time"
+
+	"github.com/opensatelliteproject/SatHelperApp/XRIT"
 )
 
 const MSDUTimeout = 15 * 60 // 15 minutes
@@ -13,6 +16,9 @@ type MSDUInfo struct {
 	FileName         string
 	LastPacketNumber int
 	Header           *XRIT.Header
+
+	file   *os.File
+	writer *bufio.Writer
 }
 
 func MakeMSDUInfo() *MSDUInfo {
@@ -27,4 +33,21 @@ func (mi *MSDUInfo) Expired() bool {
 
 func (mi *MSDUInfo) Refresh() {
 	mi.ReceivedTime = time.Now()
+}
+
+func (mi *MSDUInfo) CloseFile() error {
+	var firstErr error
+	if mi.writer != nil {
+		if err := mi.writer.Flush(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		mi.writer = nil
+	}
+	if mi.file != nil {
+		if err := mi.file.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		mi.file = nil
+	}
+	return firstErr
 }

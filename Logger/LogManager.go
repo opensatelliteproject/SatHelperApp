@@ -4,9 +4,9 @@ import (
 	"flag"
 	"fmt"
 	"github.com/logrusorgru/aurora"
-	"github.com/mitchellh/go-homedir"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -19,26 +19,33 @@ var logFileHandle *os.File
 var logMtx = sync.Mutex{}
 
 func StartLog() {
-	if !logStarted {
-		flag.Parse()
-		home, _ := homedir.Dir()
-		logPath = fmt.Sprintf("%s/SatHelperApp/logs", home)
-		if *logPathFlag != "" {
-			logPath = *logPathFlag
-		}
-		logStarted = true
-		err := os.MkdirAll(logPath, os.ModePerm)
-		if err != nil {
-			panic(err)
-		}
-		file, err := os.Create(fmt.Sprintf("%s/log.txt", logPath))
-		if err != nil {
-			Error("Error opening log file: %s. Won't try again...", err)
-			return
-		}
-		Info(aurora.Bold("Log Started at %s/log.txt . If no message apears please check the log.").String(), logPath)
-		logFileHandle = file
+	logMtx.Lock()
+	if logStarted {
+		logMtx.Unlock()
+		return
 	}
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	home, _ := os.UserHomeDir()
+	logPath = filepath.Join(home, "SatHelperApp", "logs")
+	if *logPathFlag != "" {
+		logPath = *logPathFlag
+	}
+	logStarted = true
+	if err := os.MkdirAll(logPath, 0755); err != nil {
+		logMtx.Unlock()
+		panic(err)
+	}
+	file, err := os.Create(filepath.Join(logPath, "log.txt"))
+	if err != nil {
+		logMtx.Unlock()
+		Error("Error opening log file: %s. Won't try again...", err)
+		return
+	}
+	logFileHandle = file
+	logMtx.Unlock()
+	Info(aurora.Bold("Log Started at %s . If no message appears please check the log.").String(), filepath.Join(logPath, "log.txt"))
 }
 
 func EndLog() {

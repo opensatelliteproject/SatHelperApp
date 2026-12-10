@@ -130,7 +130,6 @@ func (md *MapDrawer) SetLineWidth(w float64) {
 func (md *MapDrawer) DrawMap(img *image.RGBA, gc Projector.ProjectionConverter) {
 	w := float64(img.Bounds().Dx())
 	h := float64(img.Bounds().Dy())
-	draw := false
 
 	ctx := draw2dimg.NewGraphicContext(img)
 	ctx.SetStrokeColor(md.lineColor)
@@ -138,6 +137,10 @@ func (md *MapDrawer) DrawMap(img *image.RGBA, gc Projector.ProjectionConverter) 
 
 	for _, v := range md.sections {
 		for _, poly := range v.polygons {
+			if len(poly.Points) == 0 {
+				continue
+			}
+			draw := false
 			p0 := poly.Points[0]
 			lastX, lastY := gc.LatLon2XYf(p0.Y, p0.X)
 			ctx.BeginPath()

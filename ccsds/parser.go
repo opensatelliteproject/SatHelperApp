@@ -127,9 +127,10 @@ func (dm *Demuxer) checkLostFrameAndSave(channelId, currentFrame int) int {
 }
 
 func (dm *Demuxer) parse() {
-	for len(dm.frameBuffer) >= dm.frameSize {
-		frame := dm.frameBuffer[:dm.frameSize]
-		dm.frameBuffer = dm.frameBuffer[dm.frameSize:]
+	offset := 0
+	for len(dm.frameBuffer)-offset >= dm.frameSize {
+		frame := dm.frameBuffer[offset : offset+dm.frameSize]
+		offset += dm.frameSize
 
 		cd := MakeVCDU(frame)
 
@@ -150,5 +151,10 @@ func (dm *Demuxer) parse() {
 			metrics.NewPacket()
 			dm.transports[cd.VCID()].WriteChannelData(cd)
 		}
+	}
+
+	if offset > 0 {
+		remaining := copy(dm.frameBuffer, dm.frameBuffer[offset:])
+		dm.frameBuffer = dm.frameBuffer[:remaining]
 	}
 }

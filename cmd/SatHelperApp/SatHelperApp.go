@@ -14,34 +14,31 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp/Logger"
 	"github.com/opensatelliteproject/SatHelperApp/RPC"
 	"github.com/opensatelliteproject/SatHelperApp/metrics"
-	"github.com/opensatelliteproject/libsathelper"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"runtime/pprof"
 	"strings"
+	"syscall"
 	"time"
 )
 
 var cpuprofile = flag.String("cpuprofile", "", "write cpu profile to file")
 
 func main() {
+	flag.Parse()
 	SLog.StartLog()
 	defer SLog.EndLog()
-	err := ui.Init()
-	if err != nil {
-		panic(err)
-	}
-	defer ui.Close()
 
-	flag.Parse()
 	if *cpuprofile != "" {
 		f, err := os.Create(*cpuprofile)
 		if err != nil {
 			log.Println(err)
 			return
 		}
+		defer f.Close()
 		err = pprof.StartCPUProfile(f)
 		if err != nil {
 			panic(err)
@@ -56,15 +53,17 @@ func main() {
 		aurora.Bold(SatHelperApp.GetCompilationDate()),
 		aurora.Bold(SatHelperApp.GetCompilationTime()),
 	)
-	SLog.Log("%s %s (%s) - %s %s",
-		aurora.Green(aurora.Bold("libSatHelper")),
-		aurora.Bold(SatHelper.InfoGetVersion()),
-		aurora.Bold(SatHelper.InfoGetGitSHA1()),
-		aurora.Bold(SatHelper.InfoGetCompilationDate()),
-		aurora.Bold(SatHelper.InfoGetCompilationTime()),
-	)
 
 	LoadConfig()
+
+	if DSP.CurrentConfig.Decoder.Display {
+		if err := ui.Init(); err != nil {
+			SLog.Error("Failed to initialize TUI (%s); falling back to headless mode.", err)
+			DSP.CurrentConfig.Decoder.Display = false
+		} else {
+			defer ui.Close()
+		}
+	}
 
 	DSP.StatisticsServer = Demuxer.NewTCPServer("", DSP.CurrentConfig.Base.StatisticsPort)
 
@@ -240,21 +239,19 @@ func main() {
 	DSP.SDemuxer.Start()
 	defer DSP.SDemuxer.Stop()
 
-	DSP.StartDSPLoops()
 	DSP.SetRunning(true)
-
-	stopFunc := func(ui.Event) {
-		SLog.Warn(aurora.Bold("Got close handler").String())
-		DSP.SetRunning(false)
-		SLog.SetTermUiDisplay(false)
-		ui.StopLoop()
-		time.Sleep(1 * time.Second)
-	}
-
-	ui.Handle("/sys/kbd/q", stopFunc)
-	ui.Handle("/sys/kbd/C-c", stopFunc)
+	DSP.StartDSPLoops()
 
 	if DSP.CurrentConfig.Decoder.Display {
+		stopFunc := func(ui.Event) {
+			SLog.Warn(aurora.Bold("Got close handler").String())
+			DSP.SetRunning(false)
+			SLog.SetTermUiDisplay(false)
+			ui.StopLoop()
+		}
+
+		ui.Handle("/sys/kbd/q", stopFunc)
+		ui.Handle("/sys/kbd/C-c", stopFunc)
 		ui.Handle("/timer/100ms", func(e ui.Event) {
 			freq := float32(DSP.Device.GetCenterFrequency()) + DSP.GetCostasFrequency()
 			stat := DSP.GetStats()
@@ -276,6 +273,12 @@ func main() {
 			Display.Render()
 		})
 		CallClear()
+		ui.Loop()
+	} else {
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		<-sigCh
+		SLog.Warn("Shutting down...")
+		DSP.SetRunning(false)
 	}
-	ui.Loop()
 }

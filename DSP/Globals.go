@@ -1,45 +1,45 @@
 package DSP
 
 import (
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/opensatelliteproject/SatHelperApp/DSP/ringbuf"
 	"github.com/opensatelliteproject/SatHelperApp/Demuxer"
 	"github.com/opensatelliteproject/SatHelperApp/Frontend"
 	"github.com/opensatelliteproject/SatHelperApp/Models"
-	"github.com/opensatelliteproject/libsathelper"
-	"github.com/racerxdl/go.fifo"
 	"github.com/racerxdl/segdsp/dsp"
-	"sync"
-	"time"
+	"github.com/racerxdl/segdsp/dsp/digital"
+	"github.com/racerxdl/segdsp/dsp/fec"
 )
 
 // region Global Globals
-var running = false
+var running atomic.Bool
 
 // endregion
 // region DSP Globals
-var samplesFifo *fifo.Queue
+var samplesFifo *ringbuf.RingBuffer[complex64]
 var buffer0 []complex64
 var buffer1 []complex64
+var symbolsScratch []byte
+var constellationScratch []byte
 
-//var decimator SatHelper.FirFilter
-var agc SatHelper.AGC
-
-//var rrcFilter SatHelper.FirFilter
-//var costasLoop SatHelper.CostasLoop
-var clockRecovery SatHelper.ClockRecovery
 var Device Frontend.BaseFrontend
 
 // region SegDSP Blocks
-var agcNew *dsp.SimpleAGC
-var rrcFilterNew *dsp.FirFilter
-var decimatorNew *dsp.FirFilter
-var costasLoopNew dsp.CostasLoop
+var agc *dsp.SimpleAGC
+var rrcFilter *dsp.FirFilter
+var decimator *dsp.FirFilter
+var costasLoop dsp.CostasLoop
+var clockRecovery *digital.ComplexClockRecovery
 
 // endregion
 
 // endregion
 // region Decoder Globals
-var symbolsFifo *fifo.Queue
-var constellationFifo *fifo.Queue
+var symbolsFifo *ringbuf.RingBuffer[byte]
+var constellationFifo *ringbuf.RingBuffer[byte]
 
 var viterbiData []byte
 var decodedData []byte
@@ -51,10 +51,9 @@ var rsWorkBuffer []byte
 
 var syncWord []byte
 
-var viterbi SatHelper.Viterbi27
-var reedSolomon SatHelper.ReedSolomon
-var correlator SatHelper.Correlator
-var packetFixer SatHelper.PacketFixer
+var viterbi *fec.Viterbi27
+var reedSolomon *fec.ReedSolomon
+var correlator *fec.Correlator
 
 var statistics Models.Statistics
 var statisticsMutex = &sync.Mutex{}
@@ -64,8 +63,9 @@ var ConstellationServer *Demuxer.UDPServer
 var SDemuxer Demuxer.BaseDemuxer
 var StatisticsServer *Demuxer.TCPServer
 
-var demodFifoUsage uint8
-var decodFifoUsage uint8
+var demodFifoUsage atomic.Uint32
+var decodFifoUsage atomic.Uint32
+var costasFreqBits atomic.Uint32
 
 var lastConstellationSend time.Time
 var constellationBuffer []byte

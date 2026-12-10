@@ -7,7 +7,6 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp/XRIT/Structs"
 	"gopkg.in/alecthomas/kingpin.v2"
 	"io"
-	"io/ioutil"
 	"os"
 )
 
@@ -20,11 +19,11 @@ func catFile(filename string) {
 	offset := xh.PrimaryHeader.HeaderLength
 
 	f, err := os.Open(filename)
-
 	if err != nil {
 		fmt.Printf("Error parsing file %s: %s\n", filename, err)
 		os.Exit(1)
 	}
+	defer f.Close()
 
 	_, err = f.Seek(int64(offset), io.SeekStart)
 	if err != nil {
@@ -32,7 +31,7 @@ func catFile(filename string) {
 		os.Exit(1)
 	}
 
-	data, err := ioutil.ReadAll(f)
+	data, err := io.ReadAll(f)
 	if err != nil {
 		fmt.Printf("Error parsing file %s: %s\n", filename, err)
 		os.Exit(1)

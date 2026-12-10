@@ -1,34 +1,42 @@
 package DSP
 
 import (
-	. "github.com/logrusorgru/aurora"
-	"github.com/opensatelliteproject/SatHelperApp/Frontend"
-	"github.com/opensatelliteproject/SatHelperApp/Logger"
-	"github.com/opensatelliteproject/SatHelperApp/metrics"
-	"github.com/opensatelliteproject/libsathelper"
-	"github.com/racerxdl/go.fifo"
-	"github.com/racerxdl/segdsp/dsp"
-	"sync"
+	"math"
 	"time"
-)
 
-var dspLock = sync.Mutex{}
+	. "github.com/logrusorgru/aurora"
+	"github.com/opensatelliteproject/SatHelperApp/DSP/ringbuf"
+	"github.com/opensatelliteproject/SatHelperApp/Frontend"
+	SLog "github.com/opensatelliteproject/SatHelperApp/Logger"
+	"github.com/opensatelliteproject/SatHelperApp/metrics"
+	"github.com/racerxdl/segdsp/dsp"
+	"github.com/racerxdl/segdsp/dsp/digital"
+)
 
 func InitAll() {
 	InitDSP()
 	InitDecoder()
 }
 
-const defaultTransitionWidth = 200e3
+const (
+	defaultTransitionWidth = 200e3
+	minProcessBlock        = 64 * 1024
+	maxProcessBlock        = 256 * 1024
+)
 
 var circuitSampleRate float32
 
 func InitDSP() {
 	Device.SetSamplesAvailableCallback(newSamplesCallback)
 	lastConstellationSend = time.Now()
-	samplesFifo = fifo.NewQueue()
-	constellationFifo = fifo.NewQueue()
+	samplesFifo = ringbuf.New[complex64](FifoSize)
+	constellationFifo = ringbuf.New[byte](2048)
 	constellationBuffer = make([]byte, 1024)
+	buffer0 = make([]complex64, maxProcessBlock)
+	buffer1 = make([]complex64, maxProcessBlock)
+	symbolsScratch = make([]byte, 0, maxProcessBlock)
+	constellationScratch = make([]byte, 0, 2048)
+
 	circuitSampleRate = float32(Device.GetSampleRate()) / float32(CurrentConfig.Base.Decimation)
 	sps := circuitSampleRate / float32(CurrentConfig.Base.SymbolRate)
 
@@ -36,26 +44,18 @@ func InitDSP() {
 	SLog.Debug("Circuit Sample Rate: %f", Bold(Green(circuitSampleRate)))
 	SLog.Debug("Low Pass Decimator Cut Frequency: %f", Bold(Green(circuitSampleRate/2)))
 
-	//rrcTaps := SatHelper.FiltersRRC(1, float64(circuitSampleRate), float64(CurrentConfig.Base.SymbolRate), float64(CurrentConfig.Base.RRCAlpha), RrcTaps)
-	//decimatorTaps := SatHelper.FiltersLowPass(1, float64(Device.GetSampleRate()), float64(circuitSampleRate/2) - defaultTransitionWidth / 2, defaultTransitionWidth, SatHelper.FFTWindowsHAMMING, 6.76)
-
-	//decimator = SatHelper.NewFirFilter(uint(CurrentConfig.Base.Decimation), decimatorTaps)
-	agc = SatHelper.NewAGC(AgcRate, AgcReference, AgcGain, AgcMaxGain)
-	//costasLoop = SatHelper.NewCostasLoop(PllAlpha, LoopOrder)
-	clockRecovery = SatHelper.NewClockRecovery(sps, ClockGainOmega, ClockMu, ClockAlpha, ClockOmegaLimit)
-	//rrcFilter = SatHelper.NewFirFilter(1, rrcTaps)
-
 	SLog.Debug("Center Frequency: %d MHz", Bold(Green(Device.GetCenterFrequency())))
 	SLog.Debug("Automatic Gain Control: %t", Bold(Green(CurrentConfig.Base.AGCEnabled)))
 
 	// region SegDSP
-	agcNew = dsp.MakeSimpleAGC(AgcRate, AgcReference, AgcGain, AgcMaxGain)
-	rrcFilterNew = dsp.MakeFirFilter(dsp.MakeRRC(1, float64(circuitSampleRate), float64(CurrentConfig.Base.SymbolRate), float64(CurrentConfig.Base.RRCAlpha), RrcTaps))
+	agc = dsp.MakeSimpleAGC(AgcRate, AgcReference, AgcGain, AgcMaxGain)
+	rrcFilter = dsp.MakeFirFilter(dsp.MakeRRC(1, float64(circuitSampleRate), float64(CurrentConfig.Base.SymbolRate), float64(CurrentConfig.Base.RRCAlpha), RrcTaps))
 
 	newDecimatorTaps := dsp.MakeLowPass(1, float64(Device.GetSampleRate()), float64(circuitSampleRate/2)-defaultTransitionWidth/2, defaultTransitionWidth)
-	decimatorNew = dsp.MakeDecimationFirFilter(int(CurrentConfig.Base.Decimation), newDecimatorTaps)
+	decimator = dsp.MakeDecimationFirFilter(int(CurrentConfig.Base.Decimation), newDecimatorTaps)
 
-	costasLoopNew = dsp.MakeCostasLoop2(PllAlpha)
+	costasLoop = dsp.MakeCostasLoop2(PllAlpha)
+	clockRecovery = digital.NewComplexClockRecovery(sps, ClockGainOmega, ClockMu, ClockAlpha, ClockOmegaLimit)
 	// endregion
 }
 
@@ -71,155 +71,127 @@ func newSamplesCallback(d Frontend.SampleCallbackData) {
 }
 
 func sendConstellation() {
-	if ConstellationServer != nil && constellationFifo.UnsafeLen() >= 1024 && time.Since(lastConstellationSend) > (time.Millisecond*10) {
-		for i := 0; i < 1024; i++ {
-			constellationBuffer[i] = constellationFifo.UnsafeNext().(uint8)
+	if ConstellationServer != nil && constellationFifo.Len() >= 1024 && time.Since(lastConstellationSend) > (time.Millisecond*10) {
+		if constellationFifo.Read(constellationBuffer) == 1024 {
+			ConstellationServer.SendData(constellationBuffer)
+			lastConstellationSend = time.Now()
 		}
-		ConstellationServer.SendData(constellationBuffer)
-		lastConstellationSend = time.Now()
 	}
 }
 
 func GetCostasFrequency() float32 {
-	dspLock.Lock()
-	defer dspLock.Unlock()
-
-	return costasLoopNew.GetFrequencyHz(circuitSampleRate)
+	return math.Float32frombits(costasFreqBits.Load())
 }
 
-func processSamples() {
-	dspLock.Lock()
-	length := samplesFifo.Len()
-	demodFifoUsage = uint8(100 * float32(length) / float32(FifoSize))
-	metrics.DemodulatorFifoUsage(float64(demodFifoUsage))
-	dspLock.Unlock()
+func processSamples() bool {
+	usage := uint32(100 * float32(samplesFifo.Len()) / float32(FifoSize))
+	demodFifoUsage.Store(usage)
+	metrics.DemodulatorFifoUsage(float64(usage))
 
-	if length <= 64*1024 {
-		return
+	checkAndResizeBuffers(maxProcessBlock)
+	length, ok := samplesFifo.ReadAtLeastBlocking(minProcessBlock, buffer0[:maxProcessBlock])
+	if !ok || length == 0 {
+		return false
 	}
 
-	samplesFifo.UnsafeLock()
-	// region Unsafe Locked Section
-	checkAndResizeBuffers(length)
-
-	for i := 0; i < length; i++ {
-		buffer0[i] = samplesFifo.UnsafeNext().(complex64)
-	}
-	// endregion
-	samplesFifo.UnsafeUnlock()
-
-	ban := buffer0
-	bbn := buffer1
-
-	ba := &ban[0]
-	bb := &bbn[0]
+	ban := buffer0[:length]
+	bbn := buffer1[:length]
 
 	if CurrentConfig.Base.Decimation > 1 {
-		//length /= int(CurrentConfig.Base.Decimation)
-		length = decimatorNew.WorkBuffer(ban, bbn)
-		//decimator.Work(ba, bb, length)
+		length = decimator.WorkBuffer(ban, bbn)
 		swapAndTrimSlices(&ban, &bbn, length)
-		ba = &ban[0]
-		bb = &bbn[0]
 	}
 
-	//length = agcNew.WorkBuffer(ban, bbn)
-	agc.Work(ba, bb, length)
+	length = agc.WorkBuffer(ban, bbn)
 	swapAndTrimSlices(&ban, &bbn, length)
-	//ba = &ban[0]
-	//bb = &bbn[0]
 
-	length = rrcFilterNew.WorkBuffer(ban, bbn)
-	//rrcFilter.Work(ba, bb, length)
+	length = rrcFilter.WorkBuffer(ban, bbn)
 	swapAndTrimSlices(&ban, &bbn, length)
-	//ba = &ban[0]
-	//bb = &bbn[0]
 
-	//costasLoop.Work(ba, bb, length)
-	length = costasLoopNew.WorkBuffer(ban, bbn)
+	length = costasLoop.WorkBuffer(ban, bbn)
+	costasFreqBits.Store(math.Float32bits(costasLoop.GetFrequencyHz(circuitSampleRate)))
 	swapAndTrimSlices(&ban, &bbn, length)
-	ba = &ban[0]
-	bb = &bbn[0]
 
-	symbols := clockRecovery.Work(ba, bb, length)
-	swapAndTrimSlices(&ban, &bbn, length)
-	ba = &ban[0]
-	//bb = &bbn[0]
+	symbols := clockRecovery.WorkBuffer(ban, bbn)
+	swapAndTrimSlices(&ban, &bbn, symbols)
 
-	var ob *[]complex64
+	outSlice := ban[:symbols]
 
-	if ba == &buffer0[0] {
-		ob = &buffer0
+	if cap(symbolsScratch) < symbols {
+		symbolsScratch = make([]byte, symbols)
 	} else {
-		ob = &buffer1
+		symbolsScratch = symbolsScratch[:symbols]
 	}
 
-	symbolsFifo.UnsafeLock()
-	constellationFifo.UnsafeLock()
-	defer symbolsFifo.UnsafeUnlock()
-	defer constellationFifo.UnsafeUnlock()
+	sendConst := CurrentConfig.Base.SendConstellation
+	if sendConst {
+		constellationScratch = constellationScratch[:0]
+	}
+
 	for i := 0; i < symbols; i++ {
-		z := (*ob)[i]
+		z := outSlice[i]
 		v := real(z) * 127
 		if v > 127 {
 			v = 127
 		} else if v < -128 {
 			v = -128
 		}
+		symbolsScratch[i] = byte(int8(v))
 
-		symbolsFifo.UnsafeAdd(byte(v))
-
-		if CurrentConfig.Base.SendConstellation {
-			v2 := real(z) * 127
+		if sendConst {
+			v2 := imag(z) * 127
 			if v2 > 127 {
 				v2 = 127
 			} else if v2 < -128 {
 				v2 = -128
 			}
-
-			constellationFifo.UnsafeAdd(uint8(v2))
-			constellationFifo.UnsafeAdd(uint8(v))
-			if constellationFifo.UnsafeLen() > 1024 {
-				_ = constellationFifo.UnsafeNext()
-				_ = constellationFifo.UnsafeNext()
-			}
+			constellationScratch = append(constellationScratch, byte(int8(v2)), byte(int8(v)))
 		}
 	}
-	if CurrentConfig.Base.SendConstellation {
+
+	symbolsFifo.Write(symbolsScratch)
+	if sendConst {
+		constellationFifo.WriteOverwrite(constellationScratch)
 		sendConstellation()
 	}
+
+	return true
 }
 
 func GetDemodFIFOUsage() uint8 {
-	dspLock.Lock()
-	defer dspLock.Unlock()
-	return demodFifoUsage
+	return uint8(demodFifoUsage.Load())
 }
 
 func GetDecoderFIFOUsage() uint8 {
-	dspLock.Lock()
-	defer dspLock.Unlock()
-	return decodFifoUsage
+	return uint8(decodFifoUsage.Load())
 }
 
 func SetRunning(r bool) {
-	dspLock.Lock()
-	running = r
-	dspLock.Unlock()
+	running.Store(r)
+	if !r {
+		if samplesFifo != nil {
+			samplesFifo.Close()
+		}
+		if symbolsFifo != nil {
+			symbolsFifo.Close()
+		}
+		if constellationFifo != nil {
+			constellationFifo.Close()
+		}
+	}
 }
 
 func IsRunning() bool {
-	dspLock.Lock()
-	defer dspLock.Unlock()
-	return running
+	return running.Load()
 }
 
 func symbolProcessLoop() {
 	SLog.Info("Symbol Process Routine started")
 
 	for IsRunning() {
-		processSamples()
-		time.Sleep(time.Microsecond)
+		if !processSamples() {
+			break
+		}
 	}
 
 	SLog.Error("Symbol Process Routine stopped")

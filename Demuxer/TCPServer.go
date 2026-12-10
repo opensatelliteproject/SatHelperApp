@@ -1,72 +1,119 @@
 package Demuxer
 
 import (
-	"container/list"
 	"fmt"
-	"github.com/opensatelliteproject/SatHelperApp/Logger"
-	"github.com/prometheus/common/log"
 	"net"
 	"sync"
+
+	SLog "github.com/opensatelliteproject/SatHelperApp/Logger"
 )
 
-// region Struct Definition
-type TCPServer struct {
-	port    int
-	host    string
-	clients *list.List
-	syncMtx *sync.Mutex
-	running bool
+const tcpClientQueueSize = 256
+
+type tcpClient struct {
+	conn net.Conn
+	send chan []byte
 }
 
-// endregion
-// region Constructor
+// TCPServer broadcasts frames to connected TCP clients using per-client writer goroutines.
+type TCPServer struct {
+	port     int
+	host     string
+	clients  map[*tcpClient]struct{}
+	syncMtx  sync.Mutex
+	listener net.Listener
+	running  bool
+}
+
 func NewTCPServer(host string, port int) *TCPServer {
-	var tcp = &TCPServer{
-		port:    port,
-		host:    host,
-		syncMtx: &sync.Mutex{},
+	tcp := &TCPServer{
+		port: hostPort(port),
+		host: host,
 	}
-
 	tcp.Init()
-
 	return tcp
 }
 
-// endregion
-// region BaseDemuxer Methods
+func hostPort(p int) int { return p }
+
 func (f *TCPServer) Init() {
 	f.syncMtx.Lock()
-	f.clients = list.New()
+	f.clients = make(map[*tcpClient]struct{})
 	f.syncMtx.Unlock()
 }
+
 func (f *TCPServer) Start() {
 	f.syncMtx.Lock()
+	if f.running {
+		f.syncMtx.Unlock()
+		return
+	}
 	f.running = true
 	go f.loop()
 	f.syncMtx.Unlock()
 }
+
 func (f *TCPServer) Stop() {
 	f.syncMtx.Lock()
 	f.running = false
+	if f.listener != nil {
+		_ = f.listener.Close()
+		f.listener = nil
+	}
+	for c := range f.clients {
+		close(c.send)
+		_ = c.conn.Close()
+		delete(f.clients, c)
+	}
 	f.syncMtx.Unlock()
 }
-func (f *TCPServer) SendData(data []byte) {
-	go func() {
-		f.syncMtx.Lock()
-		var next *list.Element
-		for e := f.clients.Front(); e != nil; e = next {
-			client := e.Value.(net.Conn)
-			n, err := client.Write(data)
-			if n != len(data) || err != nil {
-				SLog.Error("%s", err)
-				next = e.Next()
-				f.clients.Remove(e)
-				SLog.Info("Client disconnected %s", client.RemoteAddr())
-			}
-		}
-		f.syncMtx.Unlock()
-	}()
+
+func (f *TCPServer) removeClient(c *tcpClient) {
+	f.syncMtx.Lock()
+	if _, ok := f.clients[c]; ok {
+		delete(f.clients, c)
+		close(c.send)
+		_ = c.conn.Close()
+	}
+	f.syncMtx.Unlock()
 }
+
+func (f *TCPServer) clientWriter(c *tcpClient) {
+	defer func() {
+		f.removeClient(c)
+		SLog.Info("Client disconnected %s", c.conn.RemoteAddr())
+	}()
+
+	for payload := range c.send {
+		n, err := c.conn.Write(payload)
+		if n != len(payload) || err != nil {
+			if err != nil {
+				SLog.Error("%s", err)
+			}
+			return
+		}
+	}
+}
+
+func (f *TCPServer) SendData(data []byte) {
+	if len(data) == 0 {
+		return
+	}
+	// Copy once so the caller's reusable buffer cannot race with client writers.
+	payload := make([]byte, len(data))
+	copy(payload, data)
+
+	f.syncMtx.Lock()
+	for c := range f.clients {
+		select {
+		case c.send <- payload:
+		default:
+			// Drop packet for slow client rather than stalling the decoder.
+		}
+	}
+	f.syncMtx.Unlock()
+}
+
 func (f *TCPServer) GetName() string {
 	return "TCP Server"
 }
@@ -77,26 +124,45 @@ func (f *TCPServer) isRunning() bool {
 	return f.running
 }
 
-// endregion
-// region Loop Function
 func (f *TCPServer) loop() {
 	ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", f.host, f.port))
 	if err != nil {
 		SLog.Error("Error opening TCP Server Socket: %s\n", err)
 		return
 	}
+
+	f.syncMtx.Lock()
+	if !f.running {
+		f.syncMtx.Unlock()
+		_ = ln.Close()
+		return
+	}
+	f.listener = ln
+	f.syncMtx.Unlock()
+
 	for f.isRunning() {
 		conn, err := ln.Accept()
 		if err != nil {
-			log.Error(err)
-		} else {
-			f.syncMtx.Lock()
-			f.clients.PushBack(conn)
-			f.syncMtx.Unlock()
-			SLog.Info("Client connected from %s", conn.RemoteAddr())
+			if f.isRunning() {
+				SLog.Error("TCP accept error: %s", err)
+			}
+			continue
 		}
+
+		c := &tcpClient{
+			conn: conn,
+			send: make(chan []byte, tcpClientQueueSize),
+		}
+		f.syncMtx.Lock()
+		if !f.running {
+			f.syncMtx.Unlock()
+			_ = conn.Close()
+			return
+		}
+		f.clients[c] = struct{}{}
+		f.syncMtx.Unlock()
+
+		go f.clientWriter(c)
+		SLog.Info("Client connected from %s", conn.RemoteAddr())
 	}
-
 }
-
-// endregion

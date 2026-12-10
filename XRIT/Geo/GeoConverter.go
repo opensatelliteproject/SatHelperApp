@@ -45,24 +45,22 @@ func MakeGeoConverter(satelliteLongitude float64, coff, loff int, cfac, lfac flo
 	}
 }
 
+var projectionLonRegex = regexp.MustCompile(`.*\((.*)\)`)
+
 // MakeGeoConverterFromXRIT Creates a new instance of GeoConverter from a XRIT File Header
 func MakeGeoConverterFromXRIT(xh *XRIT.Header) (Projector.ProjectionConverter, error) {
+	if xh.ImageNavigationHeader == nil {
+		return nil, fmt.Errorf("no image navigation header")
+	}
 
-	x := regexp.MustCompile(`.*\((.*)\)`)
-
-	regMatch := x.FindStringSubmatch(xh.ImageNavigationHeader.ProjectionName)
+	regMatch := projectionLonRegex.FindStringSubmatch(xh.ImageNavigationHeader.ProjectionName)
 	if len(regMatch) < 2 {
 		return nil, fmt.Errorf("cannot find projection lon at %s", xh.ImageNavigationHeader.ProjectionName)
 	}
 
 	lon, err := strconv.ParseFloat(regMatch[1], 64)
-
 	if err != nil {
 		return nil, err
-	}
-
-	if xh.ImageNavigationHeader == nil {
-		return nil, fmt.Errorf("no image navigation header")
 	}
 
 	inh := xh.ImageNavigationHeader

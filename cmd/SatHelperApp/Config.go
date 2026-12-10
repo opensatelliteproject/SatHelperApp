@@ -3,15 +3,12 @@ package main
 import (
 	"bytes"
 	"flag"
-	"fmt"
 	"github.com/BurntSushi/toml"
-	"github.com/mewkiz/pkg/osutil"
-	"github.com/mitchellh/go-homedir"
 	"github.com/opensatelliteproject/SatHelperApp/DSP"
 	"github.com/opensatelliteproject/SatHelperApp/Logger"
-	"io/ioutil"
 	"log"
 	"os"
+	"path/filepath"
 )
 
 var configFile = flag.String("config", "", "Configuration File (defaults to $HOME/SatHelperApp/SatHelperApp.cfg)")
@@ -98,7 +95,7 @@ func SaveConfig() {
 		return
 	}
 	SLog.Info("Saving config file to %s", finalConfigFilePath)
-	err = ioutil.WriteFile(finalConfigFilePath, firstBuffer.Bytes(), 0644)
+	err = os.WriteFile(finalConfigFilePath, firstBuffer.Bytes(), 0644)
 	if err != nil {
 		log.Printf("Cannot save config: %s", err)
 		return
@@ -106,20 +103,21 @@ func SaveConfig() {
 }
 
 func LoadConfig() {
-	home, _ := homedir.Dir()
+	home, _ := os.UserHomeDir()
+	cfgDir := filepath.Join(home, "SatHelperApp")
 
-	err := os.MkdirAll(fmt.Sprintf("%s/SatHelperApp", home), os.ModePerm)
+	err := os.MkdirAll(cfgDir, 0755)
 	if err != nil {
 		panic(err)
 	}
 
-	finalConfigFilePath = fmt.Sprintf("%s/SatHelperApp/%s", home, "SatHelperApp.cfg")
+	finalConfigFilePath = filepath.Join(cfgDir, "SatHelperApp.cfg")
 
 	if *configFile != "" {
 		finalConfigFilePath = *configFile
 	}
 
-	if !osutil.Exists(finalConfigFilePath) {
+	if _, statErr := os.Stat(finalConfigFilePath); os.IsNotExist(statErr) {
 		SLog.Warn("Config file %s does not exists. Creating one with defaults.", finalConfigFilePath)
 		LoadDefaults(true)
 	} else {

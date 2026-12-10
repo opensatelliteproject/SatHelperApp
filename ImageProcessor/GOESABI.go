@@ -8,7 +8,6 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp/Tools"
 	"github.com/opensatelliteproject/SatHelperApp/XRIT"
 	"github.com/opensatelliteproject/SatHelperApp/XRIT/Geo"
-	"io/ioutil"
 	"os"
 	"path"
 	"path/filepath"
@@ -162,7 +161,7 @@ func ProcessFalseColor(ip *ImageProcessor, xh *XRIT.Header, filename string) {
 	}
 
 	metaName := strings.Replace(fsclrFileName, ".png", ".json", -1)
-	err = ioutil.WriteFile(metaName, []byte(xh.ToJSON()), os.ModePerm)
+	err = os.WriteFile(metaName, []byte(xh.ToJSON()), 0644)
 	if err != nil {
 		SLog.Error("Cannot write Meta file %s: %s", metaName, err)
 	}

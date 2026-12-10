@@ -12,7 +12,7 @@ import (
 )
 
 type Lut1D struct {
-	lut []color.Color
+	lut [256]color.RGBA
 }
 
 func MakeLut1D(filename string) (*Lut1D, error) {
@@ -20,7 +20,6 @@ func MakeLut1D(filename string) (*Lut1D, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	defer f.Close()
 
 	return MakeLut1DFromReader(f)
@@ -35,34 +34,28 @@ func MakeLut1DFromColors(colors []color.Color) (*Lut1D, error) {
 		return nil, fmt.Errorf("invalid dimension %d. Expected 256", len(colors))
 	}
 
-	l := &Lut1D{
-		lut: make([]color.Color, 256),
+	l := &Lut1D{}
+	for i, c := range colors {
+		l.lut[i] = color.RGBAModel.Convert(c).(color.RGBA)
 	}
-
-	copy(l.lut, colors)
 
 	return l, nil
 }
 
 func MakeLut1DFromReader(r io.Reader) (*Lut1D, error) {
 	img, _, err := image.Decode(r)
-
 	if err != nil {
 		return nil, err
 	}
 
 	b := img.Bounds()
-
 	if b.Dx() != 256 || b.Dy() != 1 {
 		return nil, fmt.Errorf("invalid dimensions %dx%d. Expected 256x1", b.Dx(), b.Dy())
 	}
 
-	lut2d := &Lut1D{
-		lut: make([]color.Color, 256),
-	}
+	lut1d := &Lut1D{}
 
 	var cr ColorReader
-
 	switch v := img.(type) {
 	case *image.NRGBA:
 		o := image.NewRGBA(v.Bounds())
@@ -77,21 +70,30 @@ func MakeLut1DFromReader(r io.Reader) (*Lut1D, error) {
 	}
 
 	for x := 0; x < 256; x++ {
-		lut2d.lut[x] = cr.At(x, 0)
+		lut1d.lut[x] = color.RGBAModel.Convert(cr.At(x, 0)).(color.RGBA)
 	}
 
-	return lut2d, nil
+	return lut1d, nil
 }
 
 func (l1d *Lut1D) ApplyFromGray(a *image.Gray) (*image.RGBA, error) {
-	out := image.NewRGBA(a.Bounds())
-
 	s := a.Bounds()
+	w, h := s.Dx(), s.Dy()
+	out := image.NewRGBA(s)
+	outPix := out.Pix
+	aPix := a.Pix
+	lut := &l1d.lut
 
-	for y := 0; y < s.Dy(); y++ {
-		for x := 0; x < s.Dx(); x++ {
-			i := a.Pix[y*a.Stride+x]
-			out.Set(x, y, l1d.lut[i])
+	for y := 0; y < h; y++ {
+		srcRow := aPix[y*a.Stride : y*a.Stride+w]
+		dstRow := outPix[y*out.Stride : y*out.Stride+w*4]
+		for x, idx := range srcRow {
+			c := lut[idx]
+			off := x * 4
+			dstRow[off] = c.R
+			dstRow[off+1] = c.G
+			dstRow[off+2] = c.B
+			dstRow[off+3] = c.A
 		}
 	}
 
@@ -99,14 +101,24 @@ func (l1d *Lut1D) ApplyFromGray(a *image.Gray) (*image.RGBA, error) {
 }
 
 func (l1d *Lut1D) ApplyFromRGBA(a *image.RGBA) (*image.RGBA, error) {
-	out := image.NewRGBA(a.Bounds())
-
 	s := a.Bounds()
+	w, h := s.Dx(), s.Dy()
+	out := image.NewRGBA(s)
+	outPix := out.Pix
+	aPix := a.Pix
+	lut := &l1d.lut
 
-	for y := 0; y < s.Dy(); y++ {
-		for x := 0; x < s.Dx(); x++ {
-			i := int(a.Pix[y*a.Stride+x*4])
-			out.Set(x, y, l1d.lut[int(i)])
+	for y := 0; y < h; y++ {
+		srcOff := y * a.Stride
+		dstOff := y * out.Stride
+		for x := 0; x < w; x++ {
+			c := lut[aPix[srcOff]]
+			outPix[dstOff] = c.R
+			outPix[dstOff+1] = c.G
+			outPix[dstOff+2] = c.B
+			outPix[dstOff+3] = c.A
+			srcOff += 4
+			dstOff += 4
 		}
 	}
 

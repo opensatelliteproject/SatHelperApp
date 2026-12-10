@@ -6,6 +6,7 @@ import (
 	. "github.com/logrusorgru/aurora"
 	"github.com/opensatelliteproject/SatHelperApp/Logger"
 	"github.com/racerxdl/fastconvert"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -105,45 +106,51 @@ func (f *CFileFrontend) Start() {
 
 		if err != nil {
 			SLog.Error("Error opening file %s: %s", Bold(frontend.filename), Bold(err))
+			frontend.Lock()
 			frontend.running = false
+			frontend.Unlock()
 			return
 		}
-		defer frontend.fileHandler.Close()
-
 		frontend.fileHandler = f
+		defer f.Close()
+
 		frontend.t0 = time.Now()
 		frontend.sampleBuffer = make([]complex64, CFileFrontendBufferSize)
 
-		var reader = bufio.NewReader(f)
+		var reader = bufio.NewReaderSize(f, len(frontend.sampleBuffer)*8)
 
 		if frontend.fastAsPossible {
 			period /= 8 // Avoid lock up
 		}
+		periodDur := time.Duration(period * float32(time.Second))
 
 		buff := make([]byte, len(frontend.sampleBuffer)*4*2)
 
 		for frontend.isRunning() {
-			if float32(time.Since(frontend.t0).Seconds()) >= period {
-				_, err = reader.Read(buff)
-				if err != nil {
-					SLog.Error("Error reading input CFile: %s", Bold(err))
-					frontend.running = false
-					break
-				}
-				fastconvert.ReadByteArrayToComplex64Array(buff, frontend.sampleBuffer)
-				if frontend.cb != nil {
-					var cbData = SampleCallbackData{
-						SampleType:   SampleTypeFloatIQ,
-						NumSamples:   len(frontend.sampleBuffer),
-						ComplexArray: frontend.sampleBuffer,
-					}
-					frontend.cb(cbData)
-				}
-				frontend.t0 = time.Now()
+			elapsed := time.Since(frontend.t0)
+			if elapsed < periodDur {
+				time.Sleep(periodDur - elapsed)
+				continue
 			}
-			if !frontend.fastAsPossible {
-				time.Sleep(time.Duration((period / 100) * float32(time.Second)))
+
+			_, err = io.ReadFull(reader, buff)
+			if err != nil {
+				SLog.Error("Error reading input CFile: %s", Bold(err))
+				frontend.Lock()
+				frontend.running = false
+				frontend.Unlock()
+				break
 			}
+			fastconvert.ReadByteArrayToComplex64Array(buff, frontend.sampleBuffer)
+			if frontend.cb != nil {
+				var cbData = SampleCallbackData{
+					SampleType:   SampleTypeFloatIQ,
+					NumSamples:   len(frontend.sampleBuffer),
+					ComplexArray: frontend.sampleBuffer,
+				}
+				frontend.cb(cbData)
+			}
+			frontend.t0 = time.Now()
 		}
 		SLog.Error("CFileFrontend Routine ended")
 	}(f)

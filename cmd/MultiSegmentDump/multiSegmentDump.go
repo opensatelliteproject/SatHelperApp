@@ -10,7 +10,7 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp/XRIT"
 	"github.com/richardwilkes/toolbox/xio/fs"
 	"gopkg.in/alecthomas/kingpin.v2"
-	"io/ioutil"
+	"os"
 	"path"
 	"strings"
 )
@@ -97,7 +97,7 @@ func main() {
 
 	for _, v := range *files {
 		if Tools.IsDir(v) {
-			ffiles, err := ioutil.ReadDir(v)
+			ffiles, err := os.ReadDir(v)
 			if err != nil {
 				SLog.Error("Cannot read folder %s: %s", v, err)
 				continue

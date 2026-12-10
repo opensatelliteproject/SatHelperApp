@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test-pure-go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Build pure-Go packages and CLI tools
+        run: make build-tools
+      - name: Run pure-Go tests
+        run: make test
+
+  test-ccsds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Install libaec
+        run: sudo apt-get update && sudo apt-get install -y libaec-dev
+      - name: Build and test ccsds and Demuxer
+        run: |
+          go build ./ccsds/... ./Demuxer/... ./cmd/demuxReplay
+          go test -v -race ./ccsds/... ./Demuxer/... ./DSP/ringbuf/...

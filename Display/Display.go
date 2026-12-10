@@ -408,11 +408,15 @@ func updateComponents() {
 	state.displayObjects.demuxer.Text = state.demuxer
 	// endregion
 	// region Console
+	consoleLock.Lock()
 	linesToShow := MaxConsoleLines
 	if linesToShow > len(state.consoleLines) {
 		linesToShow = len(state.consoleLines)
 	}
-	state.displayObjects.console.Items = state.consoleLines[len(state.consoleLines)-linesToShow:]
+	consoleCopy := make([]string, linesToShow)
+	copy(consoleCopy, state.consoleLines[len(state.consoleLines)-linesToShow:])
+	consoleLock.Unlock()
+	state.displayObjects.console.Items = consoleCopy
 	// endregion
 	// region UI Alignments
 	ui.Body.Align()

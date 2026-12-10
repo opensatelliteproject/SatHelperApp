@@ -8,6 +8,7 @@ import (
 	"github.com/opensatelliteproject/SatHelperApp"
 	"github.com/opensatelliteproject/SatHelperApp/RPC/sathelperapp"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"gopkg.in/alecthomas/kingpin.v2"
 	"os"
 )
@@ -46,9 +47,9 @@ func main() {
 	method := kingpin.Arg("method", "Method").Required().String()
 	kingpin.Parse()
 
-	conn, err := grpc.Dial(*server, grpc.WithInsecure())
+	conn, err := grpc.NewClient(*server, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fmt.Printf("Error connectint to %s: %s", *server, err)
+		fmt.Printf("Error connecting to %s: %s\n", *server, err)
 		os.Exit(1)
 	}
 	defer conn.Close()

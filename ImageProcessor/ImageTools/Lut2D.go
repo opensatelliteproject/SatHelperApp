@@ -12,7 +12,7 @@ import (
 )
 
 type Lut2D struct {
-	lut [][]color.Color
+	lut [256][256]color.RGBA
 }
 
 func MakeLut2D(filename string) (*Lut2D, error) {
@@ -20,7 +20,6 @@ func MakeLut2D(filename string) (*Lut2D, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	defer f.Close()
 
 	return MakeLut2DFromReader(f)
@@ -32,27 +31,18 @@ func MakeLut2DFromMemory(data []byte) (*Lut2D, error) {
 
 func MakeLut2DFromReader(r io.Reader) (*Lut2D, error) {
 	img, _, err := image.Decode(r)
-
 	if err != nil {
 		return nil, err
 	}
 
 	b := img.Bounds()
-
 	if b.Dx() != 256 || b.Dy() != 256 {
 		return nil, fmt.Errorf("invalid dimensions %dx%d. Expected 256x256", b.Dx(), b.Dy())
 	}
 
-	lut2d := &Lut2D{
-		lut: make([][]color.Color, 256),
-	}
-
-	for i := 0; i < 256; i++ {
-		lut2d.lut[i] = make([]color.Color, 256)
-	}
+	lut2d := &Lut2D{}
 
 	var cr ColorReader
-
 	switch v := img.(type) {
 	case *image.NRGBA:
 		o := image.NewRGBA(v.Bounds())
@@ -68,7 +58,7 @@ func MakeLut2DFromReader(r io.Reader) (*Lut2D, error) {
 
 	for y := 0; y < 256; y++ {
 		for x := 0; x < 256; x++ {
-			lut2d.lut[y][x] = cr.At(x, y)
+			lut2d.lut[y][x] = color.RGBAModel.Convert(cr.At(x, y)).(color.RGBA)
 		}
 	}
 
@@ -80,15 +70,25 @@ func (l2d *Lut2D) Apply(a, b *image.Gray) (*image.RGBA, error) {
 		return nil, fmt.Errorf("the images does not have same size")
 	}
 
-	out := image.NewRGBA(a.Bounds())
-
 	s := a.Bounds()
+	w, h := s.Dx(), s.Dy()
+	out := image.NewRGBA(s)
+	outPix := out.Pix
+	aPix := a.Pix
+	bPix := b.Pix
+	lut := &l2d.lut
 
-	for y := 0; y < s.Dy(); y++ {
-		for x := 0; x < s.Dx(); x++ {
-			i := a.Pix[y*a.Stride+x]
-			j := b.Pix[y*b.Stride+x]
-			out.Set(x, y, l2d.lut[i][j])
+	for y := 0; y < h; y++ {
+		aRow := aPix[y*a.Stride : y*a.Stride+w]
+		bRow := bPix[y*b.Stride : y*b.Stride+w]
+		dstRow := outPix[y*out.Stride : y*out.Stride+w*4]
+		for x := 0; x < w; x++ {
+			c := lut[aRow[x]][bRow[x]]
+			off := x * 4
+			dstRow[off] = c.R
+			dstRow[off+1] = c.G
+			dstRow[off+2] = c.B
+			dstRow[off+3] = c.A
 		}
 	}
 

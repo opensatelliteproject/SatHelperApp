@@ -12,7 +12,6 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"io"
-	"io/ioutil"
 	"os"
 	"path"
 	"strings"
@@ -93,7 +92,7 @@ func DumpRaw(newFileName string, data []byte, xh *XRIT.Header) error {
 }
 
 func DumpDirectly(newFileName string, data []byte) error {
-	err := ioutil.WriteFile(newFileName, data, os.ModePerm)
+	err := os.WriteFile(newFileName, data, 0644)
 	if err != nil {
 		SLog.Error("Error saving file: %s\n", err)
 		return err
@@ -115,17 +114,17 @@ func DumpImage(filename string) error {
 	offset := xh.PrimaryHeader.HeaderLength
 
 	f, err := os.Open(filename)
-
 	if err != nil {
 		return err
 	}
+	defer f.Close()
 
 	_, err = f.Seek(int64(offset), io.SeekStart)
 	if err != nil {
 		return err
 	}
 
-	data, err := ioutil.ReadAll(f)
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return err
 	}
@@ -192,7 +191,7 @@ var tempLut map[string]*Lut1D
 // ExtractShapeFiles extracts the shapefiles to temp folder and return path for shp file
 func ExtractShapeFiles() (string, error) {
 
-	folder, err := ioutil.TempDir("", "satHelperShapes")
+	folder, err := os.MkdirTemp("", "satHelperShapes")
 	if err != nil {
 		return "", err
 	}
@@ -207,11 +206,11 @@ func ExtractShapeFiles() (string, error) {
 		return "", err
 	}
 
-	err = ioutil.WriteFile(path.Join(folder, shpFileName), shpFileData, os.ModePerm)
+	err = os.WriteFile(path.Join(folder, shpFileName), shpFileData, 0644)
 	if err != nil {
 		return "", err
 	}
-	err = ioutil.WriteFile(path.Join(folder, dbfFileName), dbfFileData, os.ModePerm)
+	err = os.WriteFile(path.Join(folder, dbfFileName), dbfFileData, 0644)
 	if err != nil {
 		return "", err
 	}
@@ -222,7 +221,7 @@ func ExtractShapeFiles() (string, error) {
 // ExtractStateShapeFiles extracts the shapefiles for states to temp folder and return path for shp file
 func ExtractStateShapeFiles() (string, error) {
 
-	folder, err := ioutil.TempDir("", "satHelperShapes")
+	folder, err := os.MkdirTemp("", "satHelperShapes")
 	if err != nil {
 		return "", err
 	}
@@ -237,11 +236,11 @@ func ExtractStateShapeFiles() (string, error) {
 		return "", err
 	}
 
-	err = ioutil.WriteFile(path.Join(folder, statesShpFileName), shpFileData, os.ModePerm)
+	err = os.WriteFile(path.Join(folder, statesShpFileName), shpFileData, 0644)
 	if err != nil {
 		return "", err
 	}
-	err = ioutil.WriteFile(path.Join(folder, statesDbfFileName), dbfFileData, os.ModePerm)
+	err = os.WriteFile(path.Join(folder, statesDbfFileName), dbfFileData, 0644)
 	if err != nil {
 		return "", err
 	}
