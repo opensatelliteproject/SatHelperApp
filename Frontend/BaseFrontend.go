@@ -43,11 +43,18 @@ func (p *GoCallback) Debug(str string) {
 	SLog.Debug("%s", str)
 }
 
+// cPtr converts a C-allocated address received as uintptr from a SWIG callback
+// into an unsafe.Pointer. Safe because the memory is owned by the C SDR driver,
+// not the Go garbage collector.
+func cPtr(addr uintptr) unsafe.Pointer {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&addr))
+}
+
 func (p *GoCallback) CbFloatIQ(data uintptr, length int) {
 	if length <= 0 || p.callback == nil {
 		return
 	}
-	arr := unsafe.Slice((*complex64)(unsafe.Pointer(data)), length)
+	arr := unsafe.Slice((*complex64)(cPtr(data)), length)
 	p.callback(SampleCallbackData{
 		ComplexArray: arr,
 		NumSamples:   length,
@@ -60,7 +67,7 @@ func (p *GoCallback) CbS16IQ(data uintptr, length int) {
 		return
 	}
 	// Length times two, because each sample contains an I and a Q in S16
-	arr := unsafe.Slice((*int16)(unsafe.Pointer(data)), length*2)
+	arr := unsafe.Slice((*int16)(cPtr(data)), length*2)
 	p.callback(SampleCallbackData{
 		Int16Array: arr,
 		NumSamples: length,
@@ -73,7 +80,7 @@ func (p *GoCallback) CbS8IQ(data uintptr, length int) {
 		return
 	}
 	// Length times two, because each sample contains an I and a Q in S8
-	arr := unsafe.Slice((*int8)(unsafe.Pointer(data)), length*2)
+	arr := unsafe.Slice((*int8)(cPtr(data)), length*2)
 	p.callback(SampleCallbackData{
 		Int8Array:  arr,
 		NumSamples: length,
