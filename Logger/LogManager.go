@@ -53,7 +53,7 @@ func EndLog() {
 	defer logMtx.Unlock()
 
 	if logFileHandle != nil {
-		logFileHandle.Close()
+		_ = logFileHandle.Close()
 	}
 }
 
@@ -109,10 +109,10 @@ func Warn(str string, v ...interface{}) {
 	if displayOnTermUI {
 		log.Printf("[W](fg-bold) [%s](fg-yellow)\n", fmt.Sprintf(str, v...))
 	} else {
-		log.Printf(aurora.Brown("%s").String(), fmt.Sprintf(str, v...))
+		log.Printf(aurora.Yellow("%s").String(), fmt.Sprintf(str, v...))
 	}
 	if logFileHandle != nil {
-		_, err := logFileHandle.WriteString(aurora.Brown(fmt.Sprintf("[W] %s\n", fmt.Sprintf(str, v...))).String())
+		_, err := logFileHandle.WriteString(aurora.Yellow(fmt.Sprintf("[W] %s\n", fmt.Sprintf(str, v...))).String())
 		if err != nil {
 			log.Println(err)
 		}

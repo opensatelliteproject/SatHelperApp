@@ -109,13 +109,13 @@ func main() {
 
 	switch strings.ToLower(DSP.CurrentConfig.Base.Mode) {
 	case "lrit":
-		SLog.Info(aurora.Cyan("Selected LRIT mode. Ignoring parameters from config file.").String())
+		SLog.Info("%s", aurora.Cyan("Selected LRIT mode. Ignoring parameters from config file."))
 		DSP.SetLRITMode()
 	case "hrit":
-		SLog.Info(aurora.Cyan("Selected HRIT mode. Ignoring parameters from config file.").String())
+		SLog.Info("%s", aurora.Cyan("Selected HRIT mode. Ignoring parameters from config file."))
 		DSP.SetHRITMode()
 	default:
-		SLog.Info(aurora.Gray("No valid mode selected. Using config file parameters.").String())
+		SLog.Info("%s", aurora.Gray(12, "No valid mode selected. Using config file parameters."))
 	}
 
 	switch strings.ToLower(DSP.CurrentConfig.Base.DeviceType) {
@@ -123,13 +123,13 @@ func main() {
 		SLog.Info(aurora.Cyan("CFile Frontend selected. File Name: %s").String(), aurora.Bold(aurora.Green(DSP.CurrentConfig.CFileSource.Filename)))
 		DSP.Device = Frontend.NewCFileFrontend(DSP.CurrentConfig.CFileSource.Filename)
 		if DSP.CurrentConfig.CFileSource.FastAsPossible {
-			SLog.Info(aurora.Cyan("Fast as possible enabled!").String())
+			SLog.Info("%s", aurora.Cyan("Fast as possible enabled!"))
 			DSP.Device.(*Frontend.CFileFrontend).EnableFastAsPossible()
 		}
 	case "limedrv":
 		fallthrough
 	case "lime":
-		SLog.Info(aurora.Cyan("Lime Frontend selected.").String())
+		SLog.Info("%s", aurora.Cyan("Lime Frontend selected."))
 		DSP.Device = Frontend.NewLimeDrvFrontend()
 
 		if !DSP.Device.Init() {
@@ -144,7 +144,7 @@ func main() {
 		SLog.Info(aurora.Cyan("	LNA Gain: %d").String(), aurora.Bold(aurora.Green(DSP.CurrentConfig.LimeSource.LNAGain)))
 		SLog.Info(aurora.Cyan("	Antenna: %s").String(), aurora.Bold(aurora.Green(DSP.CurrentConfig.LimeSource.Antenna)))
 	case "rtlsdr":
-		SLog.Info(aurora.Cyan("RTLSDR Frontend selected.").String())
+		SLog.Info("%s", aurora.Cyan("RTLSDR Frontend selected."))
 		DSP.Device = Frontend.NewRTLSDRFrontend()
 
 		if !DSP.Device.Init() {
@@ -158,7 +158,7 @@ func main() {
 		DSP.Device.SetGain3(DSP.CurrentConfig.RtlsdrSource.MixerGain)
 		DSP.Device.SetBiasT(DSP.CurrentConfig.RtlsdrSource.BiasTEnabled)
 	case "airspy":
-		SLog.Info(aurora.Cyan("Airspy Frontend selected.").String())
+		SLog.Info("%s", aurora.Cyan("Airspy Frontend selected."))
 		Frontend.AirspyInitialize()
 		defer Frontend.AirspyDeinitialize()
 		DSP.Device = Frontend.NewAirspyFrontend()
@@ -189,7 +189,7 @@ func main() {
 
 	switch strings.ToLower(DSP.CurrentConfig.Base.DemuxerType) {
 	case "direct":
-		SLog.Info(aurora.Cyan("Direct Internal Demuxer selected.").String())
+		SLog.Info("%s", aurora.Cyan("Direct Internal Demuxer selected."))
 		dd := Demuxer.MakeDirectDemuxer(
 			DSP.CurrentConfig.DirectDemuxer.OutputFolder,
 			DSP.CurrentConfig.DirectDemuxer.TemporaryFolder,
@@ -244,7 +244,7 @@ func main() {
 
 	if DSP.CurrentConfig.Decoder.Display {
 		stopFunc := func(ui.Event) {
-			SLog.Warn(aurora.Bold("Got close handler").String())
+			SLog.Warn("%s", aurora.Bold("Got close handler"))
 			DSP.SetRunning(false)
 			SLog.SetTermUiDisplay(false)
 			ui.StopLoop()

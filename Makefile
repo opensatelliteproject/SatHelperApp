@@ -12,13 +12,13 @@ BUILD_TIME := $(shell date +"%H:%M:%S")
 GO ?= go
 DESTDIR ?= /usr/local/bin
 INTSIZE := $(shell getconf LONG_BIT)
+SDR_TAGS ?= airspy rtlsdr limesdr
 
 LDFLAGS := -ldflags "-X $(REV_VAR)=$(REPO_REV) -X $(VERSION_VAR)=$(REPO_VERSION) -X '$(BUILD_DATE_VAR)=$(BUILD_DATE)' -X $(BUILD_TIME_VAR)=$(BUILD_TIME)"
 
-PURE_GO_CMDS := xritparse xritcat xritimg xritpdcs MultiSegmentDump rpcClient
 ALL_BINS := SatHelperApp DemuxReplay xritparse xritcat xritimg xritpdcs SatHelperDump SatHelperClient
 
-.PHONY: all build build-tools swig test bench lint install clean
+.PHONY: all build build-sdr build-tools swig test bench lint install clean
 
 all: build
 
@@ -38,6 +38,10 @@ build: build-tools
 	$(GO) build $(LDFLAGS) -o SatHelperApp ./cmd/SatHelperApp
 	$(GO) build $(LDFLAGS) -o DemuxReplay ./cmd/demuxReplay
 
+build-sdr: build-tools
+	$(GO) build -tags "$(SDR_TAGS)" $(LDFLAGS) -o SatHelperApp ./cmd/SatHelperApp
+	$(GO) build $(LDFLAGS) -o DemuxReplay ./cmd/demuxReplay
+
 install:
 	install -d $(DESTDIR)
 	for bin in $(ALL_BINS); do \
@@ -45,10 +49,10 @@ install:
 	done
 
 test:
-	$(GO) test -v -race ./ImageProcessor/... ./XRIT/... ./Display/... ./RPC/... ./metrics/... ./Logger/... ./Models/... ./Tools/...
+	$(GO) test -v -race $(shell $(GO) list ./... | grep -v '/Frontend/AirspyDevice' | grep -v '/Frontend/RTLSDRDevice')
 
 bench:
-	$(GO) test -run=^$$ -bench=. -benchmem ./ImageProcessor/... ./XRIT/...
+	$(GO) test -run=^$$ -bench=. -benchmem ./ImageProcessor/... ./DSP/ringbuf/... ./ccsds/...
 
 lint:
 	golangci-lint run

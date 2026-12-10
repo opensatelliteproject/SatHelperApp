@@ -4,17 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/opensatelliteproject/SatHelperApp"
 	"github.com/opensatelliteproject/SatHelperApp/RPC/sathelperapp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"gopkg.in/alecthomas/kingpin.v2"
 	"os"
 )
 
 func GetStatistics(client sathelperapp.InformationClient) {
-	stats, err := client.GetStatistics(context.Background(), &empty.Empty{})
+	stats, err := client.GetStatistics(context.Background(), &emptypb.Empty{})
 	if err != nil {
 		fmt.Printf("Error fetching statistics: %s", err)
 		os.Exit(1)
@@ -29,7 +29,7 @@ func GetStatistics(client sathelperapp.InformationClient) {
 }
 
 func GetConsoleLines(client sathelperapp.InformationClient) {
-	lines, err := client.GetConsoleLines(context.Background(), &empty.Empty{})
+	lines, err := client.GetConsoleLines(context.Background(), &emptypb.Empty{})
 	if err != nil {
 		fmt.Printf("Error fetching statistics: %s", err)
 		os.Exit(1)

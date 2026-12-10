@@ -1,3 +1,5 @@
+//go:build rtlsdr
+
 package Frontend
 
 import (

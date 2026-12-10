@@ -15,7 +15,7 @@
 #include <vector>
 #include <string>
 #include <functional>
-#include <SatHelper/exceptions.h>
+#include <stdexcept>
 
 extern "C" {
 #include <rtl-sdr.h>

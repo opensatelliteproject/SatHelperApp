@@ -2,8 +2,9 @@ package servers
 
 import (
 	"context"
-	"github.com/golang/protobuf/ptypes/empty"
+
 	"github.com/opensatelliteproject/SatHelperApp/RPC/sathelperapp"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 type InformationFetcher interface {
@@ -12,6 +13,7 @@ type InformationFetcher interface {
 }
 
 type informationServer struct {
+	sathelperapp.UnimplementedInformationServer
 	infoSource InformationFetcher
 }
 
@@ -21,10 +23,10 @@ func MakeInformationServer(source InformationFetcher) sathelperapp.InformationSe
 	}
 }
 
-func (s *informationServer) GetStatistics(context.Context, *empty.Empty) (*sathelperapp.StatData, error) {
+func (s *informationServer) GetStatistics(context.Context, *emptypb.Empty) (*sathelperapp.StatData, error) {
 	return s.infoSource.GetStatistics()
 }
 
-func (s *informationServer) GetConsoleLines(context.Context, *empty.Empty) (*sathelperapp.ConsoleData, error) {
+func (s *informationServer) GetConsoleLines(context.Context, *emptypb.Empty) (*sathelperapp.ConsoleData, error) {
 	return s.infoSource.GetConsoleLines()
 }

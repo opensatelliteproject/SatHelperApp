@@ -63,32 +63,32 @@ void RtlFrontend::Start() {
   qavg = 0;
 
   if (mainThread != NULL) {
-    throw SatHelperException("The worker is already running!");
+    throw std::runtime_error("The worker is already running!");
   }
 
   if (rtlsdr_set_sample_rate(device, sampleRate) != 0) {
     std::cerr << "Cannot set sample rate to " << sampleRate << std::endl;
-    throw SatHelperException("Cannot set sample rate.");
+    throw std::runtime_error("Cannot set sample rate.");
   }
 
   if (rtlsdr_set_center_freq(device, centerFrequency) != 0) {
     std::cerr << "Cannot set center frequency to " << centerFrequency
         << std::endl;
-    throw SatHelperException("Cannot set center frequency.");
+    throw std::runtime_error("Cannot set center frequency.");
   }
 
   if (rtlsdr_set_tuner_gain_mode(device, !agc) != 0) {
     std::cerr << "Cannot enable / disable Tuner AGC" << std::endl;
-    throw SatHelperException("Cannot set Tuner AGC");
+    throw std::runtime_error("Cannot set Tuner AGC");
   }
 
   if (rtlsdr_set_tuner_gain_ext(device, lnaGain, mixerGain, vgaGain) != 0) {
     std::cerr << "Cannot set Tuner Gains" << std::endl;
-    throw SatHelperException("Cannot set Tuner Gains");
+    throw std::runtime_error("Cannot set Tuner Gains");
   }
 
   if (rtlsdr_reset_buffer(device) != 0) {
-    throw SatHelperException("Cannot reset device buffer");
+    throw std::runtime_error("Cannot reset device buffer");
   }
 
   mainThread = new std::thread(&RtlFrontend::threadWork, this);
@@ -108,7 +108,7 @@ void RtlFrontend::internalCallback(unsigned char *data, unsigned int length) {
 
   for (unsigned int i=0; i<length; i++) {
     iq[i] = lut[data[i]];
-    if (i%1) {
+    if (i & 1) {
       qavg += alpha * (iq[i] - qavg);
       iq[i] -= qavg;
     } else {

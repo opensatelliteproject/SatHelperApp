@@ -90,10 +90,10 @@ func ProcessFalseColor(ip *ImageProcessor, xh *XRIT.Header, filename string) {
 	vismdch := md + visChan
 	irmdch := md + irChan
 
-	visFilename := strings.Replace(filename, mdch, vismdch, -1)
-	irFilename := strings.Replace(filename, mdch, irmdch, -1)
-	fsclrFileName := strings.Replace(filename, mdch, md+"C99", -1)
-	fsclrFileName = strings.Replace(fsclrFileName, "-nomap", "", -1)
+	visFilename := strings.ReplaceAll(filename, mdch, vismdch)
+	irFilename := strings.ReplaceAll(filename, mdch, irmdch)
+	fsclrFileName := strings.ReplaceAll(filename, mdch, md+"C99")
+	fsclrFileName = strings.ReplaceAll(fsclrFileName, "-nomap", "")
 
 	if !Tools.Exists(visFilename) || !Tools.Exists(irFilename) {
 		// Not Ready

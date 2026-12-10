@@ -11,6 +11,7 @@ linters:
       - Frontend/AirspyDevice/AirspyDevice.go
       - Frontend/RTLSDRDevice/RTLSDRDevice.go
       - RPC/sathelperapp/main.pb.go
+      - RPC/sathelperapp/main_grpc.pb.go
       - snap
       - parts
       - stage

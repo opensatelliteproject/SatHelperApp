@@ -13,7 +13,6 @@ import (
 	SLog "github.com/opensatelliteproject/SatHelperApp/Logger"
 	"github.com/opensatelliteproject/SatHelperApp/XRIT"
 	"github.com/opensatelliteproject/SatHelperApp/XRIT/PacketData"
-	"github.com/opensatelliteproject/goaec/szwrap"
 )
 
 const fileAssemblerWriteBufSize = 64 * 1024
@@ -203,14 +202,14 @@ func (fa *FileAssembler) PutMSDU(msdu *MSDU) {
 		}
 
 		if msduInfo.Header.RiceCompressionHeader == nil { // Fix bug for GOES-15 TX after GOES-16 Switch. Weird but let's try defaults
-			d, err := szwrap.NOAADecompress(dataToSave, 8, 16, int(msduInfo.Header.ImageStructureHeader.Columns), szwrap.SZ_ALLOW_K13_OPTION_MASK|szwrap.SZ_MSB_OPTION_MASK|szwrap.SZ_NN_OPTION_MASK)
+			d, err := NOAARiceDecompress(dataToSave, 8, 16, int(msduInfo.Header.ImageStructureHeader.Columns), RiceAllowK13Mask|RiceMSBMask|RiceNNMask)
 			if err != nil {
 				SLog.Error("Error decompressing: %s", err.Error())
 				return
 			}
 			dataToSave = d
 		} else {
-			d, err := szwrap.NOAADecompress(dataToSave, 8, int(msduInfo.Header.RiceCompressionHeader.Pixel), int(msduInfo.Header.ImageStructureHeader.Columns), int(msduInfo.Header.RiceCompressionHeader.Flags))
+			d, err := NOAARiceDecompress(dataToSave, 8, int(msduInfo.Header.RiceCompressionHeader.Pixel), int(msduInfo.Header.ImageStructureHeader.Columns), int(msduInfo.Header.RiceCompressionHeader.Flags))
 			if err != nil {
 				SLog.Error("Error decompressing: %s", err.Error())
 				return

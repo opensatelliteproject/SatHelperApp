@@ -65,8 +65,6 @@ github.com/myriadrf/limedrv v0.0.0-20191110180121-2887b3325268 h1:eipZKpYRfrubDb
 github.com/myriadrf/limedrv v0.0.0-20191110180121-2887b3325268/go.mod h1:pdymsBM5+Hvv+N9d4mfKKFnkoczunZ+4VtrNwlKSRP0=
 github.com/nsf/termbox-go v0.0.0-20190121233118-02980233997d h1:x3S6kxmy49zXVVyhcnrFqxvNVCBPb2KZ9hV2RBdS840=
 github.com/nsf/termbox-go v0.0.0-20190121233118-02980233997d/go.mod h1:IuKpRQcYE1Tfu+oAQqaLisqDeXgjyyltCfsaoYN18NQ=
-github.com/opensatelliteproject/goaec v0.0.0-20190224065807-d814e01b69fa h1:xeLJ69MtY3i01MRSMzViI+fVuw0lG2+uGyfTYpfx3po=
-github.com/opensatelliteproject/goaec v0.0.0-20190224065807-d814e01b69fa/go.mod h1:Vk9uHIaSWtdlOiG37iO+/IMM1fSHzqHeYP03MqnFDuY=
 github.com/pkg/term v0.0.0-20190109203006-aa71e9d9e942/go.mod h1:eCbImbZ95eXtAUIbLAuAVnBnwf83mjf6QIVH8SHYwqQ=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/prometheus/client_golang v1.25.0 h1:cDtW1TcFsMi1RJc8khwCKB4VhzwV04aKqbYtNOXuiK0=
