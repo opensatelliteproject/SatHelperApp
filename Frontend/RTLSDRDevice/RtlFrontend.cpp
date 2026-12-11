@@ -13,7 +13,7 @@ std::vector<uint32_t> RtlFrontend::supportedSampleRates = {
 };
 
 RtlFrontend::RtlFrontend(GoDeviceCallback *cb) :
-    sampleRate(2560000), centerFrequency(106300000), deviceId(0), alpha(0), iavg(0), qavg(0), lnaGain(0), vgaGain(0), mixerGain(0),
+    sampleRate(2560000), centerFrequency(106300000), deviceId(0), device(NULL), alpha(0), iavg(0), qavg(0), lnaGain(0), vgaGain(0), mixerGain(0),
      agc(false) {
   this->cb = cb;
   for (int i = 0; i < 256; i++) {
@@ -23,7 +23,10 @@ RtlFrontend::RtlFrontend(GoDeviceCallback *cb) :
 }
 
 RtlFrontend::~RtlFrontend() {
-  rtlsdr_close(device);
+  if (device != NULL) {
+    rtlsdr_close(device);
+    device = NULL;
+  }
 }
 
 bool RtlFrontend::Init() {
@@ -38,7 +41,11 @@ bool RtlFrontend::Init() {
 }
 
 void RtlFrontend::SetBiasT(uint8_t value) {
-  std::cerr << "BiasT in RtlSdr is not supported by OSP" << std::endl;
+  if (device != NULL) {
+    if (rtlsdr_set_bias_tee(device, value ? 1 : 0) != 0) {
+      Log(cb).Get(logERROR) << "Failed to set RTLSDR BiasT to " << (int)value << std::endl;
+    }
+  }
 }
 
 uint32_t RtlFrontend::SetSampleRate(uint32_t sampleRate) {
@@ -104,7 +111,10 @@ void RtlFrontend::threadWork() {
 }
 
 void RtlFrontend::internalCallback(unsigned char *data, unsigned int length) {
-  float *iq = new float[length];
+  if (iqBuf.size() < length) {
+    iqBuf.resize(length);
+  }
+  float *iq = iqBuf.data();
 
   for (unsigned int i=0; i<length; i++) {
     iq[i] = lut[data[i]];
@@ -120,8 +130,6 @@ void RtlFrontend::internalCallback(unsigned char *data, unsigned int length) {
   if (cb != NULL) {
     this->cb->cbFloatIQ(iq, length/2);
   }
-
-  delete[] iq;
 }
 
 void RtlFrontend::refreshGains() {

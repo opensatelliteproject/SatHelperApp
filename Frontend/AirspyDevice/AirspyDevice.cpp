@@ -97,7 +97,7 @@ bool AirspyDevice::Init() {
 			}
 			availableSampleRates.push_back(sampleRates[i]);
 		}
-		delete sampleRates;
+		delete[] sampleRates;
 		ss.str( std::string() );
 		ss.clear();
 		ss << "AirSpy(" << (int) boardId << ") - " << ser.serial_no[2]

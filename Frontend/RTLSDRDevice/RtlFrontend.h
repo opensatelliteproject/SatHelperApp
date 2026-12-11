@@ -33,6 +33,7 @@ private:
   rtlsdr_dev_t *device;
   std::string deviceName;
   float lut[256];
+  std::vector<float> iqBuf;
   float alpha;
   float iavg;
   float qavg;
