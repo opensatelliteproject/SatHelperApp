@@ -6,7 +6,6 @@
  */
 
 #include "AirspyDevice.h"
-#include <SatHelper/exceptions/SatHelperException.h>
 
 #define AIRSPY_ERROR airspy_error_name((enum airspy_error)result)
 

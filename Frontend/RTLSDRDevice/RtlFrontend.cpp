@@ -82,9 +82,9 @@ void RtlFrontend::Start() {
     throw std::runtime_error("Cannot set Tuner AGC");
   }
 
-  if (rtlsdr_set_tuner_gain_ext(device, lnaGain, mixerGain, vgaGain) != 0) {
-    std::cerr << "Cannot set Tuner Gains" << std::endl;
-    throw std::runtime_error("Cannot set Tuner Gains");
+  if (rtlsdr_set_tuner_gain(device, lnaGain * 10) != 0) {
+    std::cerr << "Cannot set Tuner Gain" << std::endl;
+    throw std::runtime_error("Cannot set Tuner Gain");
   }
 
   if (rtlsdr_reset_buffer(device) != 0) {
@@ -125,7 +125,7 @@ void RtlFrontend::internalCallback(unsigned char *data, unsigned int length) {
 }
 
 void RtlFrontend::refreshGains() {
-  rtlsdr_set_tuner_gain_ext(device, lnaGain, mixerGain, vgaGain);
+  rtlsdr_set_tuner_gain(device, lnaGain * 10);
 }
 
 void RtlFrontend::Stop() {
